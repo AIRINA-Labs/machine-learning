@@ -1,0 +1,121 @@
+---
+title: "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+subtitle: "Build a complete classifier on a real dataset in 80 lines"
+---
+
+## Goal
+
+By the end of this lab you can:
+
+1. Load a tabular dataset with proper train/test discipline
+2. Build a scikit-learn `Pipeline` that encapsulates preprocessing + model
+3. Run stratified cross-validation and report mean ± std
+4. Compare three models (logistic regression, random forest, gradient boosting)
+5. Pick the right metric for the problem
+
+## 1. Setup
+
+```python
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.datasets import fetch_openml
+from sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import make_pipeline
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (
+    classification_report, roc_auc_score, average_precision_score,
+    confusion_matrix, ConfusionMatrixDisplay,
+)
+```
+
+## 2. Load data (credit default — classic imbalanced problem)
+
+```python
+df = fetch_openml("credit-g", version=1, as_frame=True)
+X = df.data
+y = (df.target == "bad").astype(int)   # 1 = default, class imbalance ~30/70
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.25, stratify=y, random_state=42
+)
+
+print(f"Train class balance: {y_train.mean():.2%}")
+print(f"Test class balance:  {y_test.mean():.2%}")
+```
+
+## 3. Three pipelines
+
+```python
+# Categorical columns need encoding; numeric need scaling.
+# Use ColumnTransformer for mixed types.
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder
+
+numeric_cols = X.select_dtypes(include=np.number).columns.tolist()
+categorical_cols = X.select_dtypes(exclude=np.number).columns.tolist()
+
+preprocess = ColumnTransformer([
+    ("num", StandardScaler(), numeric_cols),
+    ("cat", OneHotEncoder(handle_unknown="ignore"), categorical_cols),
+])
+
+logit = make_pipeline(preprocess, LogisticRegression(max_iter=1000, class_weight="balanced"))
+rf    = make_pipeline(preprocess, RandomForestClassifier(n_estimators=300, n_jobs=-1, random_state=42, class_weight="balanced"))
+
+# LightGBM handles categorical natively but keep same pipeline for apples-to-apples
+try:
+    import lightgbm as lgb
+    gbm = make_pipeline(preprocess, lgb.LGBMClassifier(n_estimators=500, learning_rate=0.05))
+    models = {"LogReg": logit, "RandomForest": rf, "LightGBM": gbm}
+except ImportError:
+    models = {"LogReg": logit, "RandomForest": rf}
+```
+
+## 4. Cross-validate on multiple metrics
+
+```python
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+rows = []
+for name, mdl in models.items():
+    roc = cross_val_score(mdl, X_train, y_train, cv=cv, scoring="roc_auc")
+    pr  = cross_val_score(mdl, X_train, y_train, cv=cv, scoring="average_precision")
+    rows.append({
+        "model": name,
+        "ROC-AUC (mean)": roc.mean(),  "ROC-AUC (std)": roc.std(),
+        "PR-AUC (mean)":  pr.mean(),   "PR-AUC (std)":  pr.std(),
+    })
+
+pd.DataFrame(rows).round(3)
+```
+
+## 5. Final evaluation on the held-out test set
+
+```python
+# Pick the winner on CV PR-AUC — that's the honest metric on imbalanced data
+best_name = max(rows, key=lambda r: r["PR-AUC (mean)"])["model"]
+best = models[best_name].fit(X_train, y_train)
+
+y_pred  = best.predict(X_test)
+y_proba = best.predict_proba(X_test)[:, 1]
+
+print(classification_report(y_test, y_pred, digits=3))
+print(f"Test ROC-AUC: {roc_auc_score(y_test, y_proba):.3f}")
+print(f"Test PR-AUC:  {average_precision_score(y_test, y_proba):.3f}")
+
+ConfusionMatrixDisplay.from_predictions(y_test, y_pred, cmap="Blues")
+plt.title(f"{best_name} — test confusion matrix")
+```
+
+## What you've built
+
+A **leakage-free, stratified-CV, multi-metric** classifier pipeline that's generalisable: drop in any binary-classification dataset and it works. The next labs will swap preprocessing (log transforms, target encoding), the model family (XGBoost tuning, calibration), and the evaluation (reliability diagrams).
+
+## Try this
+
+- Add `class_weight=None` to all models. Does PR-AUC change? Why?
+- Drop `stratify=y` from `train_test_split`. Rerun. What breaks?
+- Fit `StandardScaler` *before* the split. What happens to CV scores? (That's leakage.)

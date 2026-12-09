@@ -1,0 +1,57 @@
+---
+title: "Machine Learning"
+subtitle: "A course by AIRINA Labs — classical ML, honest evaluation, pitfalls"
+author: "AIRINA Labs"
+date: last-modified
+listing:
+  - id: lectures-list
+    contents:
+      - lectures/*.qmd
+    type: table
+    fields: [title, subtitle]
+    sort: "filename"
+    sort-ui: false
+    filter-ui: false
+  - id: labs-list
+    contents:
+      - labs/*.qmd
+    type: table
+    fields: [title, subtitle]
+    sort: "filename"
+    sort-ui: false
+    filter-ui: false
+format:
+  html:
+    toc: false
+    page-layout: full
+---
+
+## What this course is
+
+A **classical machine learning** course. We cover the full pipeline — data → features → model → evaluation → deployment — with an emphasis on the parts most practitioners get wrong: honest evaluation, leakage detection, calibration, the difference between a model that fits and a model that generalises.
+
+Deep learning gets its own site. This course concentrates on the classical ML stack: linear and logistic regression, regularisation, trees, random forests, gradient boosting (XGBoost / LightGBM), SVMs, clustering, dimensionality reduction. Labs are in Python with scikit-learn.
+
+## How to use this site
+
+- **Lectures** cover the ideas, with small code snippets to anchor each concept.
+- **Labs** are runnable notebooks — each one builds a complete pipeline on a real dataset, with proper train/test discipline and honest metrics.
+- **Resources** collects canonical texts, scikit-learn docs, and datasets to practice on.
+
+## Lectures
+
+::: {#lectures-list}
+:::
+
+## Labs
+
+::: {#labs-list}
+:::
+
+## Where this fits
+
+One course from the [AIRINA Labs catalogue](https://airina-labs.github.io/courses/). Pairs with:
+
+- [**MLOps**](https://airina-labs.github.io/mlops/) — operationalising what you train here
+- [**Linear Algebra with Julia**](https://airina-labs.github.io/linear-algebra-julia/) — the math under the hood
+- [**TDA**](https://airina-labs.github.io/tda/) — a geometric ML toolkit that often starts where classical ML stops

@@ -1,0 +1,50 @@
+---
+title: "About this course"
+---
+
+## Scope and audience
+
+An upper-undergraduate / graduate course on **classical machine learning**, delivered open-access by [AIRINA Labs](https://airina-labs.github.io/AIRINA-Labs/). The applied track companion to the academic Statistics and Probability courses.
+
+## Prerequisites
+
+| Topic | Level needed |
+|---|---|
+| Linear algebra | Vectors, matrices, SVD intuition |
+| Probability | Conditional expectation, Bayes, maximum likelihood |
+| Python | pandas + numpy fluency |
+| Statistics | Hypothesis testing, confidence intervals |
+
+Deep learning is *not* a prerequisite — it builds on this course, not before it.
+
+## Software
+
+```bash
+# Create a conda env (or venv + pip)
+conda create -n ml python=3.11 numpy pandas scikit-learn matplotlib \
+                   seaborn jupyter xgboost lightgbm
+conda activate ml
+```
+
+A pinned `environment.yml` will be added when labs stabilise.
+
+## Licence
+
+- Content: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Code: MIT
+
+## Citation
+
+```bibtex
+@misc{airina2026ml,
+  title        = {Machine Learning},
+  author       = {{AIRINA Labs}},
+  year         = {2026},
+  howpublished = {\url{https://airina-labs.github.io/machine-learning/}}
+}
+```
+
+## Related
+
+- [Full catalogue](https://airina-labs.github.io/courses/) · [MLOps course](https://airina-labs.github.io/mlops/) · [TDA course](https://airina-labs.github.io/tda/) · [Linear Algebra with Julia](https://airina-labs.github.io/linear-algebra-julia/)
+- [Machine Learning PDF notes (FR + EN)](https://airina-labs.github.io/courses/applied/apprentissage-automatique/) — self-contained textbook companion

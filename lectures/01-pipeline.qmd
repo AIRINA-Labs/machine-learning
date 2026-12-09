@@ -1,0 +1,67 @@
+---
+title: "1 · The ML pipeline"
+subtitle: "Seven steps, and where each one quietly breaks"
+---
+
+## The seven steps
+
+Every ML project has (at least) these phases:
+
+1. **Problem framing** — supervised? unsupervised? what are you predicting, and why?
+2. **Data** — collection, cleaning, split
+3. **Features** — selection, engineering, scaling, encoding
+4. **Model** — choice of algorithm, training
+5. **Evaluation** — the right metric on the right held-out set
+6. **Deployment** — serving predictions in production
+7. **Monitoring** — detecting drift, performance decay, failure modes
+
+Most tutorials pretend ML is step 4. Most real projects fail somewhere between steps 1–3 or 5–7.
+
+## The core assumption: generalisation
+
+Supervised learning assumes a joint distribution $P(X, Y)$ on inputs $X$ and labels $Y$. You see a sample $\{(x_i, y_i)\}$ drawn i.i.d. from $P$, and want to find $\hat{f}$ such that the **generalisation error**
+$$
+R(\hat{f}) = \mathbb{E}_{(X, Y) \sim P}\left[\ell(\hat{f}(X), Y)\right]
+$$
+is small — small on *future* draws from $P$, not the ones you trained on.
+
+::: {.callout-important}
+### The fundamental tension
+Every ML model is a compromise: enough capacity to fit the signal in your training data, little enough to not memorise the noise. "The bias-variance tradeoff" is the formal name. "Overfitting" is the colloquial name for getting it wrong.
+:::
+
+## Two broad families
+
+| Family | What you know | Goal |
+|---|---|---|
+| **Supervised** | $(x_i, y_i)$ pairs | Predict $y$ for new $x$ |
+| **Unsupervised** | $x_i$ only | Structure: clusters, low-dim representations, density |
+
+This course covers both, but spends more time on supervised (it's where the practical traps are).
+
+## A tiny supervised example
+
+```python
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import make_pipeline
+
+X, y = load_breast_cancer(return_X_y=True)
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, stratify=y, random_state=42
+)
+
+model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
+model.fit(X_train, y_train)
+
+print(f"Train accuracy: {model.score(X_train, y_train):.3f}")
+print(f"Test accuracy:  {model.score(X_test,  y_test):.3f}")
+```
+
+Five lines of work. We'll spend the rest of the course on why those five lines are not enough: what metric should you actually report (accuracy is a lie for imbalanced classes), how to cross-validate properly, where leakage hides in that `StandardScaler` if you're not careful.
+
+## Next
+
+→ [Lecture 2 · Supervised learning: regression and classification](02-supervised.qmd)

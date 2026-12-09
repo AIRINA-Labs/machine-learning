@@ -1,0 +1,95 @@
+project:
+  type: website
+  output-dir: _site
+
+website:
+  title: "Machine Learning — AIRINA Labs"
+  description: "Classical machine learning taught in Python: the pipeline, supervised learning, trees and ensembles, honest evaluation, pitfalls. Lectures + runnable scikit-learn labs."
+  site-url: https://airina-labs.github.io/machine-learning/
+  repo-url: https://github.com/AIRINA-Labs/machine-learning
+  repo-actions: [edit, issue]
+  reader-mode: true
+  back-to-top-navigation: true
+  page-navigation: true
+  bread-crumbs: true
+
+  navbar:
+    background: primary
+    foreground: light
+    search: true
+    left:
+      - text: "Overview"
+        href: index.qmd
+      - text: "Lectures"
+        menu:
+          - lectures/01-pipeline.qmd
+          - lectures/02-supervised.qmd
+          - lectures/03-trees-ensembles.qmd
+          - lectures/04-evaluation.qmd
+          - lectures/05-pitfalls.qmd
+      - text: "Labs"
+        menu:
+          - labs/01-first-classifier.qmd
+      - text: "Resources"
+        href: resources.qmd
+      - text: "About"
+        href: about.qmd
+    right:
+      - text: "Catalogue"
+        href: https://airina-labs.github.io/courses/
+      - text: "AIRINA Labs"
+        href: https://airina-labs.github.io/AIRINA-Labs/
+      - icon: github
+        href: https://github.com/AIRINA-Labs/machine-learning
+        aria-label: GitHub
+
+  sidebar:
+    style: docked
+    collapse-level: 2
+    contents:
+      - text: "Overview"
+        href: index.qmd
+      - section: "Lectures"
+        contents:
+          - lectures/01-pipeline.qmd
+          - lectures/02-supervised.qmd
+          - lectures/03-trees-ensembles.qmd
+          - lectures/04-evaluation.qmd
+          - lectures/05-pitfalls.qmd
+      - section: "Labs"
+        contents:
+          - labs/01-first-classifier.qmd
+      - text: "Resources"
+        href: resources.qmd
+      - text: "About"
+        href: about.qmd
+
+  page-footer:
+    background: light
+    left: "Machine Learning — a course by AIRINA Labs. Open-access, CC BY 4.0."
+    right:
+      - text: "Catalogue"
+        href: https://airina-labs.github.io/courses/
+      - icon: github
+        href: https://github.com/AIRINA-Labs/machine-learning
+
+format:
+  html:
+    theme:
+      light: cosmo
+      dark: darkly
+    css: assets/styles.css
+    toc: true
+    toc-depth: 3
+    toc-title: "On this page"
+    code-copy: true
+    code-overflow: wrap
+    code-tools: true
+    smooth-scroll: true
+    anchor-sections: true
+    html-math-method: katex
+
+execute:
+  freeze: auto
+  echo: true
+  warning: false

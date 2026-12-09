@@ -1,0 +1,52 @@
+---
+title: "4 · Honest evaluation"
+subtitle: "Cross-validation, the right metric, calibration, confidence"
+---
+
+::: {.callout-warning}
+### Status
+Draft outline — full content to follow.
+:::
+
+## The one rule
+
+**Any number you report should be computed on data the model has never seen** — not during fitting, not during hyperparameter selection. Everything else is a variation on how you arrange your data to make that true.
+
+## Cross-validation done right
+
+- **k-fold CV** for most tabular problems (k=5 is the usual default).
+- **Stratified k-fold** for classification — preserves class ratios in each fold.
+- **GroupKFold** if your rows have natural groupings (patients, users, transactions by customer) — otherwise you leak.
+- **TimeSeriesSplit** if order matters — never shuffle time series.
+
+```python
+from sklearn.model_selection import cross_val_score, StratifiedKFold
+scores = cross_val_score(
+    model, X, y,
+    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
+    scoring="roc_auc"
+)
+print(f"{scores.mean():.3f} ± {scores.std():.3f}")
+```
+
+## The metric matters
+
+Picking the wrong metric is how 90% of real ML projects fail.
+
+| Problem | Default metric | Why |
+|---|---|---|
+| Balanced classification | Accuracy or ROC-AUC | Both reasonable |
+| **Imbalanced** classification | **Precision-Recall AUC** | ROC-AUC is deceptive on imbalance |
+| Regression, uniform error cost | RMSE | Symmetric penalties |
+| Regression, outlier-heavy | MAE | Robust to outliers |
+| Ranking | NDCG@k | Position matters |
+
+## Calibration
+
+A model predicting $P(Y=1 \mid X) = 0.9$ should be right 90% of the time *among the examples it predicts 0.9 for*. If not, the probabilities don't mean what they say. This matters more than people realise.
+
+Check it with a reliability diagram; fix it with `sklearn.calibration.CalibratedClassifierCV`.
+
+## Next
+
+→ [Lecture 5 · Pitfalls](05-pitfalls.qmd)

@@ -1,0 +1,58 @@
+---
+title: "2 · Supervised learning: regression and classification"
+subtitle: "Linear models, regularisation, and the losses that define each task"
+---
+
+## The common recipe
+
+Every supervised model has three parts:
+
+1. A **hypothesis class** $\mathcal{F}$ — the family of functions it can represent.
+2. A **loss** $\ell(\hat{y}, y)$ — how to measure prediction error.
+3. An **optimiser** — how to find $\hat{f} \in \mathcal{F}$ that minimises average loss on the training set.
+
+Changing any of the three gives you a different model.
+
+## Regression: predict a real number
+
+- **Hypothesis**: $\hat{y} = w^T x + b$ for linear regression; anything for nonlinear models.
+- **Loss**: mean squared error, $\ell(\hat{y}, y) = (\hat{y} - y)^2$. (Why squared? MLE under Gaussian noise.)
+- **Optimiser**: closed form for linear regression — $\hat{w} = (X^T X)^{-1} X^T y$. In practice: Cholesky or QR via `A \ b` (see the [Linear Algebra with Julia course](https://airina-labs.github.io/linear-algebra-julia/lectures/04-decompositions.html)).
+
+```python
+from sklearn.linear_model import LinearRegression, Ridge, Lasso
+LinearRegression().fit(X_train, y_train)        # OLS
+Ridge(alpha=1.0).fit(X_train, y_train)          # L2 regularisation
+Lasso(alpha=0.1).fit(X_train, y_train)          # L1 regularisation
+```
+
+### Regularisation in one paragraph
+
+Ridge adds $\lambda \|w\|_2^2$ to the loss — shrinks all coefficients toward zero. Lasso adds $\lambda \|w\|_1$ — drives some coefficients *to* zero (feature selection). Pick ridge when all features matter; lasso when many don't; elastic net when you can't decide.
+
+## Classification: predict a discrete class
+
+- **Hypothesis**: for binary classification, estimate $P(Y = 1 \mid X = x)$ and threshold at 0.5.
+- **Loss**: cross-entropy (log loss), $\ell(\hat{p}, y) = -y \log \hat{p} - (1-y) \log (1-\hat{p})$. (Why? MLE under Bernoulli.)
+- **Linear model**: logistic regression — $\hat{p} = \sigma(w^T x + b)$ with $\sigma$ the sigmoid.
+
+```python
+from sklearn.linear_model import LogisticRegression
+LogisticRegression(penalty="l2", C=1.0).fit(X_train, y_train)   # C = 1/λ
+```
+
+### Multi-class
+
+Either one-vs-rest (K binary classifiers) or softmax (a single K-way model with cross-entropy). scikit-learn picks softmax by default for `LogisticRegression(multi_class="multinomial")`.
+
+## Why linear-first
+
+You will reach for a random forest or gradient-boosted trees for most tabular problems. But:
+
+- **Linear is a strong baseline.** If a linear model gets 0.85 ROC-AUC and your "better" model gets 0.86, you have no evidence the complexity is justified.
+- **Linear is interpretable.** Each coefficient is a direct marginal effect. Hard to beat for stakeholders.
+- **Linear exposes leakage.** If your linear model gets 0.99 on CV, you have a leakage problem, not a great model.
+
+## Next
+
+→ [Lecture 3 · Trees, forests, boosting](03-trees-ensembles.qmd)

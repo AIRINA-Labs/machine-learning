@@ -1,0 +1,45 @@
+---
+title: "5 · Pitfalls"
+subtitle: "The silent killers of ML projects"
+---
+
+::: {.callout-warning}
+### Status
+Draft outline — case studies to follow.
+:::
+
+## Data leakage
+
+**The symptom**: your cross-validation score is suspiciously high. **The cause**: information from the test set has leaked into training.
+
+Common sources:
+
+- **Target leakage**: a feature that is, or trivially derives from, the target. E.g., including `insurance_claim_approved` as a feature when predicting `claim_filed` — the second implies the first.
+- **Feature-engineering leakage**: fitting `StandardScaler` on the full dataset *before* splitting. The scaler has seen the test set. Fit *inside* the pipeline, inside the CV fold.
+- **Time leakage**: random-shuffling time-series data. Future info in training.
+- **Group leakage**: the same patient's visits in both train and test. The model memorises the patient, not the disease.
+
+::: {.callout-tip}
+### Rule of thumb
+If your pipeline includes **anything** that touches the full dataset before the split, suspect leakage.
+:::
+
+## Selection bias in evaluation
+
+You tried 50 models on the same held-out set and picked the best one. That best score is biased upward — multiple testing. Use a separate validation set for model selection, a held-out test set for the final number.
+
+## Overfitting via hyperparameter search
+
+Grid search on `max_depth × learning_rate × n_estimators × subsample × ...` can overfit the CV set itself. Mitigations: nested CV, hold out a final test set the search never touches, use random search with a budget.
+
+## Distribution shift
+
+The deployed model sees a different distribution than the training data (seasonal, demographic, adversarial). Symptoms are gradual accuracy decay. Detection: monitor feature distributions and prediction confidence in production — see [MLOps](https://airina-labs.github.io/mlops/) for how.
+
+## Confounders and causality
+
+Correlation ≠ causation. A predictor that boosts cross-validation performance can be a confounder (e.g., hospital ID in a diagnosis model — it picks up *which* hospital, not *what* condition). If you plan to intervene on the predictions, you need a causal story, not a correlation.
+
+## Next
+
+Return to [course home](../index.qmd) · or try [Lab 1 · First classifier](../labs/01-first-classifier.qmd)

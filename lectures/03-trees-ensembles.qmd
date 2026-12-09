@@ -1,0 +1,48 @@
+---
+title: "3 · Trees, forests, boosting"
+subtitle: "Why tree ensembles dominate tabular ML"
+---
+
+::: {.callout-warning}
+### Status
+Draft outline — full content to follow.
+:::
+
+## A decision tree in one paragraph
+
+Recursively split the feature space on the single feature + threshold that most reduces loss (e.g. Gini impurity for classification). Stop when a node has too few samples or is pure. Predict: the majority class (classification) or mean target (regression) of the leaf a sample lands in.
+
+One tree is unstable (high variance). But a tree is cheap, handles mixed numeric/categorical features, needs no scaling, and is interpretable. Ensembles of trees fix the variance.
+
+## Random forests
+
+Train many trees, each on a bootstrap sample of the data, each considering only a random subset of features at each split. Average their predictions (regression) or vote (classification). Three sources of randomisation decorrelate the trees, so their average generalises better than any single tree.
+
+```python
+from sklearn.ensemble import RandomForestClassifier
+RandomForestClassifier(n_estimators=300, max_features="sqrt", n_jobs=-1).fit(X_train, y_train)
+```
+
+Parameters that actually matter: `n_estimators` (more is better, slower), `max_depth` (limit to combat overfitting on noisy data), `max_features`.
+
+## Gradient boosting
+
+Instead of averaging *independent* trees, fit trees *sequentially*, each one predicting the residuals of the ensemble so far. Modern implementations (XGBoost, LightGBM, CatBoost) add histogram binning, regularisation, and clever loss formulations.
+
+```python
+import lightgbm as lgb
+lgb.LGBMClassifier(n_estimators=500, learning_rate=0.05, num_leaves=31).fit(X_train, y_train)
+```
+
+## When to prefer which
+
+| Problem | First choice |
+|---|---|
+| Tabular, interpretability matters | Logistic regression + careful feature engineering |
+| Tabular, prediction-quality dominates | LightGBM or XGBoost |
+| Tabular, small data, don't want to tune | Random forest |
+| Images / text / audio | Not a tree — deep learning |
+
+## Next
+
+→ [Lecture 4 · Honest evaluation](04-evaluation.qmd)

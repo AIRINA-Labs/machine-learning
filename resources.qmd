@@ -1,0 +1,43 @@
+---
+title: "Resources"
+---
+
+## Canonical textbooks
+
+- **James, Witten, Hastie, Tibshirani, *An Introduction to Statistical Learning (Python Edition)***. Free PDF: <https://www.statlearning.com/>. The most accessible modern text.
+- **Hastie, Tibshirani, Friedman, *The Elements of Statistical Learning***. Free PDF: <https://hastie.su.domains/ElemStatLearn/>. The mathematical companion to ISL.
+- **Murphy, *Probabilistic Machine Learning***. Two volumes, the modern reference. Free PDFs: <https://probml.github.io/pml-book/>.
+- **Géron, *Hands-On Machine Learning with Scikit-Learn, Keras, TensorFlow***. The most practical O'Reilly book.
+
+## Python stack
+
+| Package | Role |
+|---|---|
+| `scikit-learn` | Classical ML, pipelines, CV, preprocessing |
+| `pandas` | Tabular data |
+| `numpy` | Arrays |
+| `matplotlib` / `seaborn` | Plotting |
+| `xgboost` / `lightgbm` / `catboost` | Gradient-boosted trees |
+| `optuna` | Hyperparameter search |
+| `shap` | Feature attributions |
+
+## Related AIRINA courses
+
+- [MLOps](https://airina-labs.github.io/mlops/) — operationalising what you train here
+- [Deep Learning](https://airina-labs.github.io/courses/applied/apprentissage-profond/) — where to go after classical ML saturates
+- [Stats](https://airina-labs.github.io/courses/applied/statistique/) — the frequentist complement
+- [Bayesian Statistics](https://airina-labs.github.io/courses/applied/statistique-bayesienne/) — uncertainty you can trust
+- [Linear Algebra with Julia](https://airina-labs.github.io/linear-algebra-julia/) — the math under SVM, PCA, regularisation
+
+## Datasets for practice
+
+- **UCI Machine Learning Repository**: <https://archive.ics.uci.edu/>
+- **Kaggle Datasets**: <https://www.kaggle.com/datasets>
+- **OpenML**: <https://openml.org/> — accessible from scikit-learn via `fetch_openml`
+
+## Suggested exercise sequence
+
+1. Reproduce Lab 1 on a different OpenML dataset. Preserve class balance, stratify, pick the right metric.
+2. Add `TargetEncoder` for high-cardinality categoricals; compare to one-hot.
+3. Tune LightGBM with Optuna. Compare final test score against a naïve default.
+4. Write your own cross-validation loop from scratch. Compare to `cross_val_score`. If they differ, you have a leakage bug.
