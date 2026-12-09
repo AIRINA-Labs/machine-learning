@@ -1,0 +1,32 @@
+/* AIRINA Labs — Machine Learning course site · light brand touches on cosmo */
+
+:root {
+  --airina-forest: #2D6A4F;
+  --airina-orange: #C97A1F;
+  --airina-cream:  #F2EBD3;
+  --ml-indigo:     #4C5FBE;
+}
+
+.navbar.bg-primary, .navbar-dark.bg-primary {
+  background-color: var(--ml-indigo) !important;
+}
+
+.quarto-section-identifier { display: none; }
+h2 {
+  border-left: 3px solid var(--ml-indigo);
+  padding-left: 0.6rem;
+  margin-top: 2.2rem;
+}
+
+.callout-note { border-left-color: var(--ml-indigo); }
+.callout-warning { border-left-color: var(--airina-orange); }
+.callout-important { border-left-color: var(--airina-orange); }
+.callout-tip { border-left-color: var(--airina-forest); }
+
+#TOC a.active, #TOC a:hover { color: var(--ml-indigo); }
+.code-copy-button:hover { color: var(--airina-orange); }
+
+.page-footer {
+  background: var(--airina-cream) !important;
+  font-family: system-ui, -apple-system, sans-serif;
+}

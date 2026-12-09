@@ -1,0 +1,13 @@
+[
+  {
+    "listing": "/index.html",
+    "items": [
+      "/lectures/01-pipeline.html",
+      "/lectures/02-supervised.html",
+      "/lectures/03-trees-ensembles.html",
+      "/lectures/04-evaluation.html",
+      "/lectures/05-pitfalls.html",
+      "/labs/01-first-classifier.html"
+    ]
+  }
+]

@@ -1,0 +1,685 @@
+[
+  {
+    "objectID": "labs/01-first-classifier.html",
+    "href": "labs/01-first-classifier.html",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "",
+    "text": "By the end of this lab you can:\n\nLoad a tabular dataset with proper train/test discipline\nBuild a scikit-learn Pipeline that encapsulates preprocessing + model\nRun stratified cross-validation and report mean ± std\nCompare three models (logistic regression, random forest, gradient boosting)\nPick the right metric for the problem",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "labs/01-first-classifier.html#goal",
+    "href": "labs/01-first-classifier.html#goal",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "",
+    "text": "By the end of this lab you can:\n\nLoad a tabular dataset with proper train/test discipline\nBuild a scikit-learn Pipeline that encapsulates preprocessing + model\nRun stratified cross-validation and report mean ± std\nCompare three models (logistic regression, random forest, gradient boosting)\nPick the right metric for the problem",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "labs/01-first-classifier.html#setup",
+    "href": "labs/01-first-classifier.html#setup",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "1. Setup",
+    "text": "1. Setup\nimport numpy as np\nimport pandas as pd\nimport matplotlib.pyplot as plt\nfrom sklearn.datasets import fetch_openml\nfrom sklearn.model_selection import train_test_split, StratifiedKFold, cross_val_score\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.ensemble import RandomForestClassifier\nfrom sklearn.metrics import (\n    classification_report, roc_auc_score, average_precision_score,\n    confusion_matrix, ConfusionMatrixDisplay,\n)",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "labs/01-first-classifier.html#load-data-credit-default-classic-imbalanced-problem",
+    "href": "labs/01-first-classifier.html#load-data-credit-default-classic-imbalanced-problem",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "2. Load data (credit default — classic imbalanced problem)",
+    "text": "2. Load data (credit default — classic imbalanced problem)\ndf = fetch_openml(\"credit-g\", version=1, as_frame=True)\nX = df.data\ny = (df.target == \"bad\").astype(int)   # 1 = default, class imbalance ~30/70\n\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.25, stratify=y, random_state=42\n)\n\nprint(f\"Train class balance: {y_train.mean():.2%}\")\nprint(f\"Test class balance:  {y_test.mean():.2%}\")",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "labs/01-first-classifier.html#three-pipelines",
+    "href": "labs/01-first-classifier.html#three-pipelines",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "3. Three pipelines",
+    "text": "3. Three pipelines\n# Categorical columns need encoding; numeric need scaling.\n# Use ColumnTransformer for mixed types.\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.preprocessing import OneHotEncoder\n\nnumeric_cols = X.select_dtypes(include=np.number).columns.tolist()\ncategorical_cols = X.select_dtypes(exclude=np.number).columns.tolist()\n\npreprocess = ColumnTransformer([\n    (\"num\", StandardScaler(), numeric_cols),\n    (\"cat\", OneHotEncoder(handle_unknown=\"ignore\"), categorical_cols),\n])\n\nlogit = make_pipeline(preprocess, LogisticRegression(max_iter=1000, class_weight=\"balanced\"))\nrf    = make_pipeline(preprocess, RandomForestClassifier(n_estimators=300, n_jobs=-1, random_state=42, class_weight=\"balanced\"))\n\n# LightGBM handles categorical natively but keep same pipeline for apples-to-apples\ntry:\n    import lightgbm as lgb\n    gbm = make_pipeline(preprocess, lgb.LGBMClassifier(n_estimators=500, learning_rate=0.05))\n    models = {\"LogReg\": logit, \"RandomForest\": rf, \"LightGBM\": gbm}\nexcept ImportError:\n    models = {\"LogReg\": logit, \"RandomForest\": rf}",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "labs/01-first-classifier.html#cross-validate-on-multiple-metrics",
+    "href": "labs/01-first-classifier.html#cross-validate-on-multiple-metrics",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "4. Cross-validate on multiple metrics",
+    "text": "4. Cross-validate on multiple metrics\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)\n\nrows = []\nfor name, mdl in models.items():\n    roc = cross_val_score(mdl, X_train, y_train, cv=cv, scoring=\"roc_auc\")\n    pr  = cross_val_score(mdl, X_train, y_train, cv=cv, scoring=\"average_precision\")\n    rows.append({\n        \"model\": name,\n        \"ROC-AUC (mean)\": roc.mean(),  \"ROC-AUC (std)\": roc.std(),\n        \"PR-AUC (mean)\":  pr.mean(),   \"PR-AUC (std)\":  pr.std(),\n    })\n\npd.DataFrame(rows).round(3)",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "labs/01-first-classifier.html#final-evaluation-on-the-held-out-test-set",
+    "href": "labs/01-first-classifier.html#final-evaluation-on-the-held-out-test-set",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "5. Final evaluation on the held-out test set",
+    "text": "5. Final evaluation on the held-out test set\n# Pick the winner on CV PR-AUC — that's the honest metric on imbalanced data\nbest_name = max(rows, key=lambda r: r[\"PR-AUC (mean)\"])[\"model\"]\nbest = models[best_name].fit(X_train, y_train)\n\ny_pred  = best.predict(X_test)\ny_proba = best.predict_proba(X_test)[:, 1]\n\nprint(classification_report(y_test, y_pred, digits=3))\nprint(f\"Test ROC-AUC: {roc_auc_score(y_test, y_proba):.3f}\")\nprint(f\"Test PR-AUC:  {average_precision_score(y_test, y_proba):.3f}\")\n\nConfusionMatrixDisplay.from_predictions(y_test, y_pred, cmap=\"Blues\")\nplt.title(f\"{best_name} — test confusion matrix\")",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "labs/01-first-classifier.html#what-youve-built",
+    "href": "labs/01-first-classifier.html#what-youve-built",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "What you’ve built",
+    "text": "What you’ve built\nA leakage-free, stratified-CV, multi-metric classifier pipeline that’s generalisable: drop in any binary-classification dataset and it works. The next labs will swap preprocessing (log transforms, target encoding), the model family (XGBoost tuning, calibration), and the evaluation (reliability diagrams).",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "labs/01-first-classifier.html#try-this",
+    "href": "labs/01-first-classifier.html#try-this",
+    "title": "Lab 1 · First classifier — pipeline, CV, and honest metrics",
+    "section": "Try this",
+    "text": "Try this\n\nAdd class_weight=None to all models. Does PR-AUC change? Why?\nDrop stratify=y from train_test_split. Rerun. What breaks?\nFit StandardScaler before the split. What happens to CV scores? (That’s leakage.)",
+    "crumbs": [
+      "Overview",
+      "Labs",
+      "Lab 1 · First classifier — pipeline, CV, and honest metrics"
+    ]
+  },
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Machine Learning",
+    "section": "",
+    "text": "A classical machine learning course. We cover the full pipeline — data → features → model → evaluation → deployment — with an emphasis on the parts most practitioners get wrong: honest evaluation, leakage detection, calibration, the difference between a model that fits and a model that generalises.\nDeep learning gets its own site. This course concentrates on the classical ML stack: linear and logistic regression, regularisation, trees, random forests, gradient boosting (XGBoost / LightGBM), SVMs, clustering, dimensionality reduction. Labs are in Python with scikit-learn.",
+    "crumbs": [
+      "Overview"
+    ]
+  },
+  {
+    "objectID": "index.html#what-this-course-is",
+    "href": "index.html#what-this-course-is",
+    "title": "Machine Learning",
+    "section": "",
+    "text": "A classical machine learning course. We cover the full pipeline — data → features → model → evaluation → deployment — with an emphasis on the parts most practitioners get wrong: honest evaluation, leakage detection, calibration, the difference between a model that fits and a model that generalises.\nDeep learning gets its own site. This course concentrates on the classical ML stack: linear and logistic regression, regularisation, trees, random forests, gradient boosting (XGBoost / LightGBM), SVMs, clustering, dimensionality reduction. Labs are in Python with scikit-learn.",
+    "crumbs": [
+      "Overview"
+    ]
+  },
+  {
+    "objectID": "index.html#how-to-use-this-site",
+    "href": "index.html#how-to-use-this-site",
+    "title": "Machine Learning",
+    "section": "How to use this site",
+    "text": "How to use this site\n\nLectures cover the ideas, with small code snippets to anchor each concept.\nLabs are runnable notebooks — each one builds a complete pipeline on a real dataset, with proper train/test discipline and honest metrics.\nResources collects canonical texts, scikit-learn docs, and datasets to practice on.",
+    "crumbs": [
+      "Overview"
+    ]
+  },
+  {
+    "objectID": "index.html#lectures",
+    "href": "index.html#lectures",
+    "title": "Machine Learning",
+    "section": "Lectures",
+    "text": "Lectures\n\n\n\n\n\n\nTitle\n\n\n\nSubtitle\n\n\n\n\n\n\n\n\n1 · The ML pipeline\n\n\nSeven steps, and where each one quietly breaks\n\n\n\n\n\n\n2 · Supervised learning: regression and classification\n\n\nLinear models, regularisation, and the losses that define each task\n\n\n\n\n\n\n3 · Trees, forests, boosting\n\n\nWhy tree ensembles dominate tabular ML\n\n\n\n\n\n\n4 · Honest evaluation\n\n\nCross-validation, the right metric, calibration, confidence\n\n\n\n\n\n\n5 · Pitfalls\n\n\nThe silent killers of ML projects\n\n\n\n\n\n\nNo matching items",
+    "crumbs": [
+      "Overview"
+    ]
+  },
+  {
+    "objectID": "index.html#labs",
+    "href": "index.html#labs",
+    "title": "Machine Learning",
+    "section": "Labs",
+    "text": "Labs\n\n\n\n\n\n\nTitle\n\n\n\nSubtitle\n\n\n\n\n\n\n\n\nLab 1 · First classifier — pipeline, CV, and honest metrics\n\n\nBuild a complete classifier on a real dataset in 80 lines\n\n\n\n\n\n\nNo matching items",
+    "crumbs": [
+      "Overview"
+    ]
+  },
+  {
+    "objectID": "index.html#where-this-fits",
+    "href": "index.html#where-this-fits",
+    "title": "Machine Learning",
+    "section": "Where this fits",
+    "text": "Where this fits\nOne course from the AIRINA Labs catalogue. Pairs with:\n\nMLOps — operationalising what you train here\nLinear Algebra with Julia — the math under the hood\nTDA — a geometric ML toolkit that often starts where classical ML stops",
+    "crumbs": [
+      "Overview"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html",
+    "href": "lectures/04-evaluation.html",
+    "title": "4 · Honest evaluation",
+    "section": "",
+    "text": "WarningStatus\n\n\n\nDraft outline — full content to follow.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#the-one-rule",
+    "href": "lectures/04-evaluation.html#the-one-rule",
+    "title": "4 · Honest evaluation",
+    "section": "The one rule",
+    "text": "The one rule\nAny number you report should be computed on data the model has never seen — not during fitting, not during hyperparameter selection. Everything else is a variation on how you arrange your data to make that true.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#cross-validation-done-right",
+    "href": "lectures/04-evaluation.html#cross-validation-done-right",
+    "title": "4 · Honest evaluation",
+    "section": "Cross-validation done right",
+    "text": "Cross-validation done right\n\nk-fold CV for most tabular problems (k=5 is the usual default).\nStratified k-fold for classification — preserves class ratios in each fold.\nGroupKFold if your rows have natural groupings (patients, users, transactions by customer) — otherwise you leak.\nTimeSeriesSplit if order matters — never shuffle time series.\n\nfrom sklearn.model_selection import cross_val_score, StratifiedKFold\nscores = cross_val_score(\n    model, X, y,\n    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),\n    scoring=\"roc_auc\"\n)\nprint(f\"{scores.mean():.3f} ± {scores.std():.3f}\")",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#the-metric-matters",
+    "href": "lectures/04-evaluation.html#the-metric-matters",
+    "title": "4 · Honest evaluation",
+    "section": "The metric matters",
+    "text": "The metric matters\nPicking the wrong metric is how 90% of real ML projects fail.\n\n\n\n\n\n\n\n\nProblem\nDefault metric\nWhy\n\n\n\n\nBalanced classification\nAccuracy or ROC-AUC\nBoth reasonable\n\n\nImbalanced classification\nPrecision-Recall AUC\nROC-AUC is deceptive on imbalance\n\n\nRegression, uniform error cost\nRMSE\nSymmetric penalties\n\n\nRegression, outlier-heavy\nMAE\nRobust to outliers\n\n\nRanking\nNDCG@k\nPosition matters",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#calibration",
+    "href": "lectures/04-evaluation.html#calibration",
+    "title": "4 · Honest evaluation",
+    "section": "Calibration",
+    "text": "Calibration\nA model predicting P(Y=1 \\mid X) = 0.9 should be right 90% of the time among the examples it predicts 0.9 for. If not, the probabilities don’t mean what they say. This matters more than people realise.\nCheck it with a reliability diagram; fix it with sklearn.calibration.CalibratedClassifierCV.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#next",
+    "href": "lectures/04-evaluation.html#next",
+    "title": "4 · Honest evaluation",
+    "section": "Next",
+    "text": "Next\n→ Lecture 5 · Pitfalls",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/02-supervised.html",
+    "href": "lectures/02-supervised.html",
+    "title": "2 · Supervised learning: regression and classification",
+    "section": "",
+    "text": "Every supervised model has three parts:\n\nA hypothesis class \\mathcal{F} — the family of functions it can represent.\nA loss \\ell(\\hat{y}, y) — how to measure prediction error.\nAn optimiser — how to find \\hat{f} \\in \\mathcal{F} that minimises average loss on the training set.\n\nChanging any of the three gives you a different model.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "2 · Supervised learning: regression and classification"
+    ]
+  },
+  {
+    "objectID": "lectures/02-supervised.html#the-common-recipe",
+    "href": "lectures/02-supervised.html#the-common-recipe",
+    "title": "2 · Supervised learning: regression and classification",
+    "section": "",
+    "text": "Every supervised model has three parts:\n\nA hypothesis class \\mathcal{F} — the family of functions it can represent.\nA loss \\ell(\\hat{y}, y) — how to measure prediction error.\nAn optimiser — how to find \\hat{f} \\in \\mathcal{F} that minimises average loss on the training set.\n\nChanging any of the three gives you a different model.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "2 · Supervised learning: regression and classification"
+    ]
+  },
+  {
+    "objectID": "lectures/02-supervised.html#regression-predict-a-real-number",
+    "href": "lectures/02-supervised.html#regression-predict-a-real-number",
+    "title": "2 · Supervised learning: regression and classification",
+    "section": "Regression: predict a real number",
+    "text": "Regression: predict a real number\n\nHypothesis: \\hat{y} = w^T x + b for linear regression; anything for nonlinear models.\nLoss: mean squared error, \\ell(\\hat{y}, y) = (\\hat{y} - y)^2. (Why squared? MLE under Gaussian noise.)\nOptimiser: closed form for linear regression — \\hat{w} = (X^T X)^{-1} X^T y. In practice: Cholesky or QR via A \\ b (see the Linear Algebra with Julia course).\n\nfrom sklearn.linear_model import LinearRegression, Ridge, Lasso\nLinearRegression().fit(X_train, y_train)        # OLS\nRidge(alpha=1.0).fit(X_train, y_train)          # L2 regularisation\nLasso(alpha=0.1).fit(X_train, y_train)          # L1 regularisation\n\nRegularisation in one paragraph\nRidge adds \\lambda \\|w\\|_2^2 to the loss — shrinks all coefficients toward zero. Lasso adds \\lambda \\|w\\|_1 — drives some coefficients to zero (feature selection). Pick ridge when all features matter; lasso when many don’t; elastic net when you can’t decide.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "2 · Supervised learning: regression and classification"
+    ]
+  },
+  {
+    "objectID": "lectures/02-supervised.html#classification-predict-a-discrete-class",
+    "href": "lectures/02-supervised.html#classification-predict-a-discrete-class",
+    "title": "2 · Supervised learning: regression and classification",
+    "section": "Classification: predict a discrete class",
+    "text": "Classification: predict a discrete class\n\nHypothesis: for binary classification, estimate P(Y = 1 \\mid X = x) and threshold at 0.5.\nLoss: cross-entropy (log loss), \\ell(\\hat{p}, y) = -y \\log \\hat{p} - (1-y) \\log (1-\\hat{p}). (Why? MLE under Bernoulli.)\nLinear model: logistic regression — \\hat{p} = \\sigma(w^T x + b) with \\sigma the sigmoid.\n\nfrom sklearn.linear_model import LogisticRegression\nLogisticRegression(penalty=\"l2\", C=1.0).fit(X_train, y_train)   # C = 1/λ\n\nMulti-class\nEither one-vs-rest (K binary classifiers) or softmax (a single K-way model with cross-entropy). scikit-learn picks softmax by default for LogisticRegression(multi_class=\"multinomial\").",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "2 · Supervised learning: regression and classification"
+    ]
+  },
+  {
+    "objectID": "lectures/02-supervised.html#why-linear-first",
+    "href": "lectures/02-supervised.html#why-linear-first",
+    "title": "2 · Supervised learning: regression and classification",
+    "section": "Why linear-first",
+    "text": "Why linear-first\nYou will reach for a random forest or gradient-boosted trees for most tabular problems. But:\n\nLinear is a strong baseline. If a linear model gets 0.85 ROC-AUC and your “better” model gets 0.86, you have no evidence the complexity is justified.\nLinear is interpretable. Each coefficient is a direct marginal effect. Hard to beat for stakeholders.\nLinear exposes leakage. If your linear model gets 0.99 on CV, you have a leakage problem, not a great model.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "2 · Supervised learning: regression and classification"
+    ]
+  },
+  {
+    "objectID": "lectures/02-supervised.html#next",
+    "href": "lectures/02-supervised.html#next",
+    "title": "2 · Supervised learning: regression and classification",
+    "section": "Next",
+    "text": "Next\n→ Lecture 3 · Trees, forests, boosting",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "2 · Supervised learning: regression and classification"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html",
+    "href": "lectures/03-trees-ensembles.html",
+    "title": "3 · Trees, forests, boosting",
+    "section": "",
+    "text": "WarningStatus\n\n\n\nDraft outline — full content to follow.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#a-decision-tree-in-one-paragraph",
+    "href": "lectures/03-trees-ensembles.html#a-decision-tree-in-one-paragraph",
+    "title": "3 · Trees, forests, boosting",
+    "section": "A decision tree in one paragraph",
+    "text": "A decision tree in one paragraph\nRecursively split the feature space on the single feature + threshold that most reduces loss (e.g. Gini impurity for classification). Stop when a node has too few samples or is pure. Predict: the majority class (classification) or mean target (regression) of the leaf a sample lands in.\nOne tree is unstable (high variance). But a tree is cheap, handles mixed numeric/categorical features, needs no scaling, and is interpretable. Ensembles of trees fix the variance.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#random-forests",
+    "href": "lectures/03-trees-ensembles.html#random-forests",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Random forests",
+    "text": "Random forests\nTrain many trees, each on a bootstrap sample of the data, each considering only a random subset of features at each split. Average their predictions (regression) or vote (classification). Three sources of randomisation decorrelate the trees, so their average generalises better than any single tree.\nfrom sklearn.ensemble import RandomForestClassifier\nRandomForestClassifier(n_estimators=300, max_features=\"sqrt\", n_jobs=-1).fit(X_train, y_train)\nParameters that actually matter: n_estimators (more is better, slower), max_depth (limit to combat overfitting on noisy data), max_features.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#gradient-boosting",
+    "href": "lectures/03-trees-ensembles.html#gradient-boosting",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Gradient boosting",
+    "text": "Gradient boosting\nInstead of averaging independent trees, fit trees sequentially, each one predicting the residuals of the ensemble so far. Modern implementations (XGBoost, LightGBM, CatBoost) add histogram binning, regularisation, and clever loss formulations.\nimport lightgbm as lgb\nlgb.LGBMClassifier(n_estimators=500, learning_rate=0.05, num_leaves=31).fit(X_train, y_train)",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#when-to-prefer-which",
+    "href": "lectures/03-trees-ensembles.html#when-to-prefer-which",
+    "title": "3 · Trees, forests, boosting",
+    "section": "When to prefer which",
+    "text": "When to prefer which\n\n\n\n\n\n\n\nProblem\nFirst choice\n\n\n\n\nTabular, interpretability matters\nLogistic regression + careful feature engineering\n\n\nTabular, prediction-quality dominates\nLightGBM or XGBoost\n\n\nTabular, small data, don’t want to tune\nRandom forest\n\n\nImages / text / audio\nNot a tree — deep learning",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#next",
+    "href": "lectures/03-trees-ensembles.html#next",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Next",
+    "text": "Next\n→ Lecture 4 · Honest evaluation",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html",
+    "href": "lectures/01-pipeline.html",
+    "title": "1 · The ML pipeline",
+    "section": "",
+    "text": "Every ML project has (at least) these phases:\n\nProblem framing — supervised? unsupervised? what are you predicting, and why?\nData — collection, cleaning, split\nFeatures — selection, engineering, scaling, encoding\nModel — choice of algorithm, training\nEvaluation — the right metric on the right held-out set\nDeployment — serving predictions in production\nMonitoring — detecting drift, performance decay, failure modes\n\nMost tutorials pretend ML is step 4. Most real projects fail somewhere between steps 1–3 or 5–7.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#the-seven-steps",
+    "href": "lectures/01-pipeline.html#the-seven-steps",
+    "title": "1 · The ML pipeline",
+    "section": "",
+    "text": "Every ML project has (at least) these phases:\n\nProblem framing — supervised? unsupervised? what are you predicting, and why?\nData — collection, cleaning, split\nFeatures — selection, engineering, scaling, encoding\nModel — choice of algorithm, training\nEvaluation — the right metric on the right held-out set\nDeployment — serving predictions in production\nMonitoring — detecting drift, performance decay, failure modes\n\nMost tutorials pretend ML is step 4. Most real projects fail somewhere between steps 1–3 or 5–7.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#the-core-assumption-generalisation",
+    "href": "lectures/01-pipeline.html#the-core-assumption-generalisation",
+    "title": "1 · The ML pipeline",
+    "section": "The core assumption: generalisation",
+    "text": "The core assumption: generalisation\nSupervised learning assumes a joint distribution P(X, Y) on inputs X and labels Y. You see a sample \\{(x_i, y_i)\\} drawn i.i.d. from P, and want to find \\hat{f} such that the generalisation error \nR(\\hat{f}) = \\mathbb{E}_{(X, Y) \\sim P}\\left[\\ell(\\hat{f}(X), Y)\\right]\n is small — small on future draws from P, not the ones you trained on.\n\n\n\n\n\n\nImportantThe fundamental tension\n\n\n\nEvery ML model is a compromise: enough capacity to fit the signal in your training data, little enough to not memorise the noise. “The bias-variance tradeoff” is the formal name. “Overfitting” is the colloquial name for getting it wrong.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#two-broad-families",
+    "href": "lectures/01-pipeline.html#two-broad-families",
+    "title": "1 · The ML pipeline",
+    "section": "Two broad families",
+    "text": "Two broad families\n\n\n\n\n\n\n\n\nFamily\nWhat you know\nGoal\n\n\n\n\nSupervised\n(x_i, y_i) pairs\nPredict y for new x\n\n\nUnsupervised\nx_i only\nStructure: clusters, low-dim representations, density\n\n\n\nThis course covers both, but spends more time on supervised (it’s where the practical traps are).",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#a-tiny-supervised-example",
+    "href": "lectures/01-pipeline.html#a-tiny-supervised-example",
+    "title": "1 · The ML pipeline",
+    "section": "A tiny supervised example",
+    "text": "A tiny supervised example\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.pipeline import make_pipeline\n\nX, y = load_breast_cancer(return_X_y=True)\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.3, stratify=y, random_state=42\n)\n\nmodel = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))\nmodel.fit(X_train, y_train)\n\nprint(f\"Train accuracy: {model.score(X_train, y_train):.3f}\")\nprint(f\"Test accuracy:  {model.score(X_test,  y_test):.3f}\")\nFive lines of work. We’ll spend the rest of the course on why those five lines are not enough: what metric should you actually report (accuracy is a lie for imbalanced classes), how to cross-validate properly, where leakage hides in that StandardScaler if you’re not careful.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#next",
+    "href": "lectures/01-pipeline.html#next",
+    "title": "1 · The ML pipeline",
+    "section": "Next",
+    "text": "Next\n→ Lecture 2 · Supervised learning: regression and classification",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html",
+    "href": "lectures/05-pitfalls.html",
+    "title": "5 · Pitfalls",
+    "section": "",
+    "text": "WarningStatus\n\n\n\nDraft outline — case studies to follow.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#data-leakage",
+    "href": "lectures/05-pitfalls.html#data-leakage",
+    "title": "5 · Pitfalls",
+    "section": "Data leakage",
+    "text": "Data leakage\nThe symptom: your cross-validation score is suspiciously high. The cause: information from the test set has leaked into training.\nCommon sources:\n\nTarget leakage: a feature that is, or trivially derives from, the target. E.g., including insurance_claim_approved as a feature when predicting claim_filed — the second implies the first.\nFeature-engineering leakage: fitting StandardScaler on the full dataset before splitting. The scaler has seen the test set. Fit inside the pipeline, inside the CV fold.\nTime leakage: random-shuffling time-series data. Future info in training.\nGroup leakage: the same patient’s visits in both train and test. The model memorises the patient, not the disease.\n\n\n\n\n\n\n\nTipRule of thumb\n\n\n\nIf your pipeline includes anything that touches the full dataset before the split, suspect leakage.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#selection-bias-in-evaluation",
+    "href": "lectures/05-pitfalls.html#selection-bias-in-evaluation",
+    "title": "5 · Pitfalls",
+    "section": "Selection bias in evaluation",
+    "text": "Selection bias in evaluation\nYou tried 50 models on the same held-out set and picked the best one. That best score is biased upward — multiple testing. Use a separate validation set for model selection, a held-out test set for the final number.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#overfitting-via-hyperparameter-search",
+    "href": "lectures/05-pitfalls.html#overfitting-via-hyperparameter-search",
+    "title": "5 · Pitfalls",
+    "section": "Overfitting via hyperparameter search",
+    "text": "Overfitting via hyperparameter search\nGrid search on max_depth × learning_rate × n_estimators × subsample × ... can overfit the CV set itself. Mitigations: nested CV, hold out a final test set the search never touches, use random search with a budget.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#distribution-shift",
+    "href": "lectures/05-pitfalls.html#distribution-shift",
+    "title": "5 · Pitfalls",
+    "section": "Distribution shift",
+    "text": "Distribution shift\nThe deployed model sees a different distribution than the training data (seasonal, demographic, adversarial). Symptoms are gradual accuracy decay. Detection: monitor feature distributions and prediction confidence in production — see MLOps for how.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#confounders-and-causality",
+    "href": "lectures/05-pitfalls.html#confounders-and-causality",
+    "title": "5 · Pitfalls",
+    "section": "Confounders and causality",
+    "text": "Confounders and causality\nCorrelation ≠ causation. A predictor that boosts cross-validation performance can be a confounder (e.g., hospital ID in a diagnosis model — it picks up which hospital, not what condition). If you plan to intervene on the predictions, you need a causal story, not a correlation.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#next",
+    "href": "lectures/05-pitfalls.html#next",
+    "title": "5 · Pitfalls",
+    "section": "Next",
+    "text": "Next\nReturn to course home · or try Lab 1 · First classifier",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "about.html",
+    "href": "about.html",
+    "title": "About this course",
+    "section": "",
+    "text": "An upper-undergraduate / graduate course on classical machine learning, delivered open-access by AIRINA Labs. The applied track companion to the academic Statistics and Probability courses.",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#scope-and-audience",
+    "href": "about.html#scope-and-audience",
+    "title": "About this course",
+    "section": "",
+    "text": "An upper-undergraduate / graduate course on classical machine learning, delivered open-access by AIRINA Labs. The applied track companion to the academic Statistics and Probability courses.",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#prerequisites",
+    "href": "about.html#prerequisites",
+    "title": "About this course",
+    "section": "Prerequisites",
+    "text": "Prerequisites\n\n\n\nTopic\nLevel needed\n\n\n\n\nLinear algebra\nVectors, matrices, SVD intuition\n\n\nProbability\nConditional expectation, Bayes, maximum likelihood\n\n\nPython\npandas + numpy fluency\n\n\nStatistics\nHypothesis testing, confidence intervals\n\n\n\nDeep learning is not a prerequisite — it builds on this course, not before it.",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#software",
+    "href": "about.html#software",
+    "title": "About this course",
+    "section": "Software",
+    "text": "Software\n# Create a conda env (or venv + pip)\nconda create -n ml python=3.11 numpy pandas scikit-learn matplotlib \\\n                   seaborn jupyter xgboost lightgbm\nconda activate ml\nA pinned environment.yml will be added when labs stabilise.",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#licence",
+    "href": "about.html#licence",
+    "title": "About this course",
+    "section": "Licence",
+    "text": "Licence\n\nContent: CC BY 4.0\nCode: MIT",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#citation",
+    "href": "about.html#citation",
+    "title": "About this course",
+    "section": "Citation",
+    "text": "Citation\n@misc{airina2026ml,\n  title        = {Machine Learning},\n  author       = {{AIRINA Labs}},\n  year         = {2026},\n  howpublished = {\\url{https://airina-labs.github.io/machine-learning/}}\n}",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#related",
+    "href": "about.html#related",
+    "title": "About this course",
+    "section": "Related",
+    "text": "Related\n\nFull catalogue · MLOps course · TDA course · Linear Algebra with Julia\nMachine Learning PDF notes (FR + EN) — self-contained textbook companion",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "resources.html",
+    "href": "resources.html",
+    "title": "Resources",
+    "section": "",
+    "text": "James, Witten, Hastie, Tibshirani, An Introduction to Statistical Learning (Python Edition). Free PDF: https://www.statlearning.com/. The most accessible modern text.\nHastie, Tibshirani, Friedman, The Elements of Statistical Learning. Free PDF: https://hastie.su.domains/ElemStatLearn/. The mathematical companion to ISL.\nMurphy, Probabilistic Machine Learning. Two volumes, the modern reference. Free PDFs: https://probml.github.io/pml-book/.\nGéron, Hands-On Machine Learning with Scikit-Learn, Keras, TensorFlow. The most practical O’Reilly book.",
+    "crumbs": [
+      "Overview",
+      "Resources"
+    ]
+  },
+  {
+    "objectID": "resources.html#canonical-textbooks",
+    "href": "resources.html#canonical-textbooks",
+    "title": "Resources",
+    "section": "",
+    "text": "James, Witten, Hastie, Tibshirani, An Introduction to Statistical Learning (Python Edition). Free PDF: https://www.statlearning.com/. The most accessible modern text.\nHastie, Tibshirani, Friedman, The Elements of Statistical Learning. Free PDF: https://hastie.su.domains/ElemStatLearn/. The mathematical companion to ISL.\nMurphy, Probabilistic Machine Learning. Two volumes, the modern reference. Free PDFs: https://probml.github.io/pml-book/.\nGéron, Hands-On Machine Learning with Scikit-Learn, Keras, TensorFlow. The most practical O’Reilly book.",
+    "crumbs": [
+      "Overview",
+      "Resources"
+    ]
+  },
+  {
+    "objectID": "resources.html#python-stack",
+    "href": "resources.html#python-stack",
+    "title": "Resources",
+    "section": "Python stack",
+    "text": "Python stack\n\n\n\nPackage\nRole\n\n\n\n\nscikit-learn\nClassical ML, pipelines, CV, preprocessing\n\n\npandas\nTabular data\n\n\nnumpy\nArrays\n\n\nmatplotlib / seaborn\nPlotting\n\n\nxgboost / lightgbm / catboost\nGradient-boosted trees\n\n\noptuna\nHyperparameter search\n\n\nshap\nFeature attributions",
+    "crumbs": [
+      "Overview",
+      "Resources"
+    ]
+  },
+  {
+    "objectID": "resources.html#related-airina-courses",
+    "href": "resources.html#related-airina-courses",
+    "title": "Resources",
+    "section": "Related AIRINA courses",
+    "text": "Related AIRINA courses\n\nMLOps — operationalising what you train here\nDeep Learning — where to go after classical ML saturates\nStats — the frequentist complement\nBayesian Statistics — uncertainty you can trust\nLinear Algebra with Julia — the math under SVM, PCA, regularisation",
+    "crumbs": [
+      "Overview",
+      "Resources"
+    ]
+  },
+  {
+    "objectID": "resources.html#datasets-for-practice",
+    "href": "resources.html#datasets-for-practice",
+    "title": "Resources",
+    "section": "Datasets for practice",
+    "text": "Datasets for practice\n\nUCI Machine Learning Repository: https://archive.ics.uci.edu/\nKaggle Datasets: https://www.kaggle.com/datasets\nOpenML: https://openml.org/ — accessible from scikit-learn via fetch_openml",
+    "crumbs": [
+      "Overview",
+      "Resources"
+    ]
+  },
+  {
+    "objectID": "resources.html#suggested-exercise-sequence",
+    "href": "resources.html#suggested-exercise-sequence",
+    "title": "Resources",
+    "section": "Suggested exercise sequence",
+    "text": "Suggested exercise sequence\n\nReproduce Lab 1 on a different OpenML dataset. Preserve class balance, stratify, pick the right metric.\nAdd TargetEncoder for high-cardinality categoricals; compare to one-hot.\nTune LightGBM with Optuna. Compare final test score against a naïve default.\nWrite your own cross-validation loop from scratch. Compare to cross_val_score. If they differ, you have a leakage bug.",
+    "crumbs": [
+      "Overview",
+      "Resources"
+    ]
+  }
+]
