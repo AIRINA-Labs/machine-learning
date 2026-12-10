@@ -55,3 +55,15 @@ One course from the [AIRINA Labs catalogue](https://airina-labs.github.io/course
 - [**MLOps**](https://airina-labs.github.io/mlops/) — operationalising what you train here
 - [**Linear Algebra with Julia**](https://airina-labs.github.io/linear-algebra-julia/) — the math under the hood
 - [**TDA**](https://airina-labs.github.io/tda/) — a geometric ML toolkit that often starts where classical ML stops
+
+## Take this course home
+
+::: {.download-panel}
+
+**Repository.** <https://github.com/AIRINA-Labs/machine-learning> — source for every lecture, lab, and figure. Licensed CC BY 4.0; remix freely with attribution.
+
+**Full archive (.zip).** [`machine-learning-main.zip`](https://github.com/AIRINA-Labs/machine-learning/archive/refs/heads/main.zip) — the complete course tree as a snapshot; read offline or fork locally.
+
+**Fix a bug / suggest a change.** Open an [issue](https://github.com/AIRINA-Labs/machine-learning/issues/new), or click *Edit this page* in the top-right of any lecture to send a pull request.
+
+:::
