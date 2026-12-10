@@ -24,7 +24,7 @@
     "href": "index.html#how-to-use-this-site",
     "title": "Machine Learning",
     "section": "How to use this site",
-    "text": "How to use this site\n\nLectures cover the ideas, with small code snippets to anchor each concept.\nLabs are runnable notebooks — each one builds a complete pipeline on a real dataset, with proper train/test discipline and honest metrics.\nResources collects canonical texts, scikit-learn docs, and datasets to practice on.",
+    "text": "How to use this site\n\n\n1\n\nLectures\n\n\nMathematical content with figures, proofs, and small illustrative computations.\n\n\n\n2\n\nLabs\n\n\nRunnable notebooks you can re-use on your own data.\n\n\n\n3\n\nExercises\n\n\nTwelve problems with solutions — click Random exercise for a shuffled draw.",
     "crumbs": [
       "Overview"
     ]
@@ -67,239 +67,6 @@
     "text": "Take this course home\n\nRepository. https://github.com/AIRINA-Labs/machine-learning — source for every lecture, lab, and figure. Licensed CC BY 4.0; remix freely with attribution.\nFull archive (.zip). machine-learning-main.zip — the complete course tree as a snapshot; read offline or fork locally.\nFix a bug / suggest a change. Open an issue, or click Edit this page in the top-right of any lecture to send a pull request.",
     "crumbs": [
       "Overview"
-    ]
-  },
-  {
-    "objectID": "lectures/03-trees-ensembles.html",
-    "href": "lectures/03-trees-ensembles.html",
-    "title": "3 · Trees, forests, boosting",
-    "section": "",
-    "text": "WarningStatus\n\n\n\nDraft outline — full content to follow.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "3 · Trees, forests, boosting"
-    ]
-  },
-  {
-    "objectID": "lectures/03-trees-ensembles.html#a-decision-tree-in-one-paragraph",
-    "href": "lectures/03-trees-ensembles.html#a-decision-tree-in-one-paragraph",
-    "title": "3 · Trees, forests, boosting",
-    "section": "A decision tree in one paragraph",
-    "text": "A decision tree in one paragraph\nRecursively split the feature space on the single feature + threshold that most reduces loss (e.g. Gini impurity for classification). Stop when a node has too few samples or is pure. Predict: the majority class (classification) or mean target (regression) of the leaf a sample lands in.\nOne tree is unstable (high variance). But a tree is cheap, handles mixed numeric/categorical features, needs no scaling, and is interpretable. Ensembles of trees fix the variance.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "3 · Trees, forests, boosting"
-    ]
-  },
-  {
-    "objectID": "lectures/03-trees-ensembles.html#random-forests",
-    "href": "lectures/03-trees-ensembles.html#random-forests",
-    "title": "3 · Trees, forests, boosting",
-    "section": "Random forests",
-    "text": "Random forests\nTrain many trees, each on a bootstrap sample of the data, each considering only a random subset of features at each split. Average their predictions (regression) or vote (classification). Three sources of randomisation decorrelate the trees, so their average generalises better than any single tree.\nfrom sklearn.ensemble import RandomForestClassifier\nRandomForestClassifier(n_estimators=300, max_features=\"sqrt\", n_jobs=-1).fit(X_train, y_train)\nParameters that actually matter: n_estimators (more is better, slower), max_depth (limit to combat overfitting on noisy data), max_features.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "3 · Trees, forests, boosting"
-    ]
-  },
-  {
-    "objectID": "lectures/03-trees-ensembles.html#gradient-boosting",
-    "href": "lectures/03-trees-ensembles.html#gradient-boosting",
-    "title": "3 · Trees, forests, boosting",
-    "section": "Gradient boosting",
-    "text": "Gradient boosting\nInstead of averaging independent trees, fit trees sequentially, each one predicting the residuals of the ensemble so far. Modern implementations (XGBoost, LightGBM, CatBoost) add histogram binning, regularisation, and clever loss formulations.\nimport lightgbm as lgb\nlgb.LGBMClassifier(n_estimators=500, learning_rate=0.05, num_leaves=31).fit(X_train, y_train)",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "3 · Trees, forests, boosting"
-    ]
-  },
-  {
-    "objectID": "lectures/03-trees-ensembles.html#when-to-prefer-which",
-    "href": "lectures/03-trees-ensembles.html#when-to-prefer-which",
-    "title": "3 · Trees, forests, boosting",
-    "section": "When to prefer which",
-    "text": "When to prefer which\n\n\n\n\n\n\n\nProblem\nFirst choice\n\n\n\n\nTabular, interpretability matters\nLogistic regression + careful feature engineering\n\n\nTabular, prediction-quality dominates\nLightGBM or XGBoost\n\n\nTabular, small data, don’t want to tune\nRandom forest\n\n\nImages / text / audio\nNot a tree — deep learning",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "3 · Trees, forests, boosting"
-    ]
-  },
-  {
-    "objectID": "lectures/03-trees-ensembles.html#next",
-    "href": "lectures/03-trees-ensembles.html#next",
-    "title": "3 · Trees, forests, boosting",
-    "section": "Next",
-    "text": "Next\n→ Lecture 4 · Honest evaluation",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "3 · Trees, forests, boosting"
-    ]
-  },
-  {
-    "objectID": "lectures/05-pitfalls.html",
-    "href": "lectures/05-pitfalls.html",
-    "title": "5 · Pitfalls",
-    "section": "",
-    "text": "WarningStatus\n\n\n\nDraft outline — case studies to follow.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "5 · Pitfalls"
-    ]
-  },
-  {
-    "objectID": "lectures/05-pitfalls.html#data-leakage",
-    "href": "lectures/05-pitfalls.html#data-leakage",
-    "title": "5 · Pitfalls",
-    "section": "Data leakage",
-    "text": "Data leakage\nThe symptom: your cross-validation score is suspiciously high. The cause: information from the test set has leaked into training.\nCommon sources:\n\nTarget leakage: a feature that is, or trivially derives from, the target. E.g., including insurance_claim_approved as a feature when predicting claim_filed — the second implies the first.\nFeature-engineering leakage: fitting StandardScaler on the full dataset before splitting. The scaler has seen the test set. Fit inside the pipeline, inside the CV fold.\nTime leakage: random-shuffling time-series data. Future info in training.\nGroup leakage: the same patient’s visits in both train and test. The model memorises the patient, not the disease.\n\n\n\n\n\n\n\nTipRule of thumb\n\n\n\nIf your pipeline includes anything that touches the full dataset before the split, suspect leakage.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "5 · Pitfalls"
-    ]
-  },
-  {
-    "objectID": "lectures/05-pitfalls.html#selection-bias-in-evaluation",
-    "href": "lectures/05-pitfalls.html#selection-bias-in-evaluation",
-    "title": "5 · Pitfalls",
-    "section": "Selection bias in evaluation",
-    "text": "Selection bias in evaluation\nYou tried 50 models on the same held-out set and picked the best one. That best score is biased upward — multiple testing. Use a separate validation set for model selection, a held-out test set for the final number.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "5 · Pitfalls"
-    ]
-  },
-  {
-    "objectID": "lectures/05-pitfalls.html#overfitting-via-hyperparameter-search",
-    "href": "lectures/05-pitfalls.html#overfitting-via-hyperparameter-search",
-    "title": "5 · Pitfalls",
-    "section": "Overfitting via hyperparameter search",
-    "text": "Overfitting via hyperparameter search\nGrid search on max_depth × learning_rate × n_estimators × subsample × ... can overfit the CV set itself. Mitigations: nested CV, hold out a final test set the search never touches, use random search with a budget.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "5 · Pitfalls"
-    ]
-  },
-  {
-    "objectID": "lectures/05-pitfalls.html#distribution-shift",
-    "href": "lectures/05-pitfalls.html#distribution-shift",
-    "title": "5 · Pitfalls",
-    "section": "Distribution shift",
-    "text": "Distribution shift\nThe deployed model sees a different distribution than the training data (seasonal, demographic, adversarial). Symptoms are gradual accuracy decay. Detection: monitor feature distributions and prediction confidence in production — see MLOps for how.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "5 · Pitfalls"
-    ]
-  },
-  {
-    "objectID": "lectures/05-pitfalls.html#confounders-and-causality",
-    "href": "lectures/05-pitfalls.html#confounders-and-causality",
-    "title": "5 · Pitfalls",
-    "section": "Confounders and causality",
-    "text": "Confounders and causality\nCorrelation ≠ causation. A predictor that boosts cross-validation performance can be a confounder (e.g., hospital ID in a diagnosis model — it picks up which hospital, not what condition). If you plan to intervene on the predictions, you need a causal story, not a correlation.",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "5 · Pitfalls"
-    ]
-  },
-  {
-    "objectID": "lectures/05-pitfalls.html#next",
-    "href": "lectures/05-pitfalls.html#next",
-    "title": "5 · Pitfalls",
-    "section": "Next",
-    "text": "Next\nReturn to course home · or try Lab 1 · First classifier",
-    "crumbs": [
-      "Overview",
-      "Lectures",
-      "5 · Pitfalls"
-    ]
-  },
-  {
-    "objectID": "about.html",
-    "href": "about.html",
-    "title": "About this course",
-    "section": "",
-    "text": "An upper-undergraduate / graduate course on classical machine learning, delivered open-access by AIRINA Labs. The applied track companion to the academic Statistics and Probability courses.",
-    "crumbs": [
-      "Overview",
-      "About"
-    ]
-  },
-  {
-    "objectID": "about.html#scope-and-audience",
-    "href": "about.html#scope-and-audience",
-    "title": "About this course",
-    "section": "",
-    "text": "An upper-undergraduate / graduate course on classical machine learning, delivered open-access by AIRINA Labs. The applied track companion to the academic Statistics and Probability courses.",
-    "crumbs": [
-      "Overview",
-      "About"
-    ]
-  },
-  {
-    "objectID": "about.html#prerequisites",
-    "href": "about.html#prerequisites",
-    "title": "About this course",
-    "section": "Prerequisites",
-    "text": "Prerequisites\n\n\n\nTopic\nLevel needed\n\n\n\n\nLinear algebra\nVectors, matrices, SVD intuition\n\n\nProbability\nConditional expectation, Bayes, maximum likelihood\n\n\nPython\npandas + numpy fluency\n\n\nStatistics\nHypothesis testing, confidence intervals\n\n\n\nDeep learning is not a prerequisite — it builds on this course, not before it.",
-    "crumbs": [
-      "Overview",
-      "About"
-    ]
-  },
-  {
-    "objectID": "about.html#software",
-    "href": "about.html#software",
-    "title": "About this course",
-    "section": "Software",
-    "text": "Software\n# Create a conda env (or venv + pip)\nconda create -n ml python=3.11 numpy pandas scikit-learn matplotlib \\\n                   seaborn jupyter xgboost lightgbm\nconda activate ml\nA pinned environment.yml will be added when labs stabilise.",
-    "crumbs": [
-      "Overview",
-      "About"
-    ]
-  },
-  {
-    "objectID": "about.html#licence",
-    "href": "about.html#licence",
-    "title": "About this course",
-    "section": "Licence",
-    "text": "Licence\n\nContent: CC BY 4.0\nCode: MIT",
-    "crumbs": [
-      "Overview",
-      "About"
-    ]
-  },
-  {
-    "objectID": "about.html#citation",
-    "href": "about.html#citation",
-    "title": "About this course",
-    "section": "Citation",
-    "text": "Citation\n@misc{airina2026ml,\n  title        = {Machine Learning},\n  author       = {{AIRINA Labs}},\n  year         = {2026},\n  howpublished = {\\url{https://airina-labs.github.io/machine-learning/}}\n}",
-    "crumbs": [
-      "Overview",
-      "About"
-    ]
-  },
-  {
-    "objectID": "about.html#related",
-    "href": "about.html#related",
-    "title": "About this course",
-    "section": "Related",
-    "text": "Related\n\nFull catalogue · MLOps course · TDA course · Linear Algebra with Julia\nMachine Learning PDF notes (FR + EN) — self-contained textbook companion",
-    "crumbs": [
-      "Overview",
-      "About"
     ]
   },
   {
@@ -477,97 +244,75 @@
     ]
   },
   {
-    "objectID": "exercises.html",
-    "href": "exercises.html",
-    "title": "Exercises",
+    "objectID": "lectures/03-trees-ensembles.html",
+    "href": "lectures/03-trees-ensembles.html",
+    "title": "3 · Trees, forests, boosting",
     "section": "",
-    "text": "The exercises are graded easy / medium / hard and tagged by lecture. Solutions sit behind an expandable Show solution fold — try to write yours down first. Items marked open have no single correct answer; a satisfactory response is graded on the quality of the argument, not a numeric match.",
-    "crumbs": [
-      "Overview",
-      "Exercises"
-    ]
-  },
-  {
-    "objectID": "exercises.html#the-bank",
-    "href": "exercises.html#the-bank",
-    "title": "Exercises",
-    "section": "The bank",
-    "text": "The bank\n\nExercise 01 · Lecture 1 — Pipeline · easy · design\nDescribe the main stages of a typical supervised-learning pipeline. Which stage is the most common source of silent bugs in production?\n\n\nShow solution\n\nCanonical stages:\n\nData collection — logging, API pulls, labeling.\nData cleaning — deduplication, type casting, handling missing values.\nFeature engineering / preprocessing — scaling, encoding, interactions.\nTrain / validation / test split — chronological or random, respecting groups.\nModel training — hyperparameter selection on validation, final fit.\nEvaluation — on held-out test, with calibrated metrics.\nDeployment and monitoring — serving, logging, drift detection.\n\nMost common silent-bug source. Stage 3, feature engineering, especially when done before the train/test split rather than inside a pipeline fit to training data only. Classic forms: computing a mean / std on the full dataset (data leakage), using future information in a time-series feature, letting label-encoded categories leak class information. These bugs raise validation scores silently — the model looks great until it hits production.\nThe second most common is stage 4: wrong splitting discipline (e.g., randomly splitting user-level data that should have been grouped by user, or shuffling time series).\n\n\n\nExercise 02 · Lecture 1 — Pipeline · medium · reasoning\nWhy do we split data into three — train / validation / test — rather than just train/test with cross-validation?\n\n\nShow solution\n\nTrain. The data you fit model parameters on.\nValidation. The data you use to choose hyperparameters, feature sets, model architectures — anything the researcher adjusts in response to performance feedback.\nTest. A locked-away set, touched exactly once, to estimate generalisation.\nWhy not just train + CV + test?\nCross-validation on the training set is a good way to select hyperparameters. But each time you evaluate on CV and decide “use \\lambda = 0.01 instead of \\lambda = 0.1 because CV loss is lower,” you leak information from the CV folds into your choice — you’re implicitly fitting to the CV splits. After many such decisions (model type, regularisation, feature set, preprocessing), the CV estimate is optimistic — it’s no longer an honest estimate of generalisation.\nThe test set exists to receive a single final evaluation after all decisions are frozen. Looking at test performance before freezing decisions and then adjusting = silently returning to the old train/validate pattern, where “validate” = “test” and the estimate is corrupted.\nRule of thumb. CV on train → tune hyperparameters. Test once at the end → report the number in the paper. If the test number disappoints, you cannot go back and retune — you have to either (a) accept it, or (b) collect fresh test data.\n\n\n\nExercise 03 · Lecture 2 — Supervised · medium · calculation\nDerive the closed-form solution of linear regression: minimize L(\\beta) = \\|y - X\\beta\\|^2 over \\beta \\in \\mathbb{R}^p. State the complexity of computing \\hat\\beta.\n\n\nShow solution\n\nL(\\beta) = (y - X\\beta)^\\top (y - X\\beta) = y^\\top y - 2y^\\top X\\beta + \\beta^\\top X^\\top X \\beta.\n\\nabla_\\beta L = -2 X^\\top y + 2 X^\\top X \\beta = 0 gives the normal equation: \nX^\\top X \\beta = X^\\top y \\quad \\Longrightarrow \\quad \\boxed{\\hat\\beta = (X^\\top X)^{-1} X^\\top y}\n assuming X^\\top X is invertible (equivalently, X has full column rank).\nComplexity. - Form X^\\top X: O(n p^2). - Invert (or solve the linear system via Cholesky): O(p^3). - Total: O(np^2 + p^3).\nFor n \\gg p the first term dominates. In practice we never explicitly invert — we solve the linear system by Cholesky factorisation, or use QR decomposition of X directly for numerical stability when X^\\top X is ill-conditioned. For p in the millions, iterative methods (LSQR, conjugate gradient) replace the direct solve.\n\n\n\nExercise 04 · Lecture 2 — Supervised · medium · derivation\nFor binary logistic regression with features x \\in \\mathbb{R}^p and labels y \\in \\{0, 1\\}, the model is p_\\beta(y=1|x) = \\sigma(x^\\top \\beta) where \\sigma(z) = 1/(1 + e^{-z}). Write the negative log-likelihood and compute its gradient with respect to \\beta.\n\n\nShow solution\n\nFor n iid samples (x_i, y_i): \n\\mathcal{L}(\\beta) = -\\sum_{i=1}^{n} \\left[y_i \\log \\sigma(x_i^\\top \\beta) + (1 - y_i) \\log(1 - \\sigma(x_i^\\top \\beta))\\right].\n\nUsing \\sigma'(z) = \\sigma(z)(1 - \\sigma(z)): \n\\frac{\\partial}{\\partial \\beta} \\log \\sigma(x_i^\\top \\beta) = (1 - \\sigma(x_i^\\top \\beta)) x_i, \\qquad \\frac{\\partial}{\\partial \\beta} \\log (1 - \\sigma(x_i^\\top \\beta)) = -\\sigma(x_i^\\top \\beta) x_i.\n\nSubstituting: \n\\nabla_\\beta \\mathcal{L} = -\\sum_i \\left[y_i (1 - \\sigma_i) x_i - (1 - y_i) \\sigma_i x_i\\right] = -\\sum_i (y_i - \\sigma_i) x_i = \\sum_i (\\sigma_i - y_i) x_i,\n where \\sigma_i = \\sigma(x_i^\\top \\beta). In matrix form: \n\\boxed{\\nabla_\\beta \\mathcal{L} = X^\\top (\\sigma - y).}\n\nThis is Newton-updatable (the Hessian is X^\\top W X with W = \\operatorname{diag}(\\sigma_i(1 - \\sigma_i)) — IRLS), or directly SGD-trainable.\n\n\n\nExercise 05 · Lecture 2 — Supervised · hard · bias-variance\nState the bias–variance decomposition of expected squared-loss prediction error for a learning algorithm \\hat f trained on random dataset \\mathcal{D}. Name one lever to reduce each term.\n\n\nShow solution\n\nLet y = f^*(x) + \\varepsilon with \\mathbb{E}[\\varepsilon] = 0, \\operatorname{Var}[\\varepsilon] = \\sigma^2. The expected squared error at x, averaged over training sets \\mathcal{D}: \n\\mathbb{E}_{\\mathcal{D}, \\varepsilon}\\!\\left[(y - \\hat f_\\mathcal{D}(x))^2\\right] = \\underbrace{\\left(\\mathbb{E}_\\mathcal{D}[\\hat f_\\mathcal{D}(x)] - f^*(x)\\right)^2}_{\\text{bias}^2(x)} + \\underbrace{\\operatorname{Var}_\\mathcal{D}[\\hat f_\\mathcal{D}(x)]}_{\\text{variance}} + \\underbrace{\\sigma^2}_{\\text{irreducible noise}}.\n\nLevers. - Bias: add model capacity (deeper trees, more features, larger network, less regularisation, richer function class). Reduces how badly \\hat f underfits f^* on average. - Variance: ensembling (bagging, model averaging), more regularisation, more training data, smaller model, feature selection. Reduces how much \\hat f depends on the specific training sample. - Noise: nothing from modeling side. Reduce by cleaner labels, better features, denser measurements — a data-collection problem, not a modeling problem.\nThe core trade-off. Reducing bias usually increases variance, and vice versa. The optimum depends on the signal-to-noise ratio and sample size. Low-bias-low-variance is achieved only by having enough data and a model class matched to the truth.\n\n\n\nExercise 06 · Lecture 3 — Trees and ensembles · medium · algorithm\nExplain how a decision tree chooses a split at a node. What criterion is minimized for a classification tree vs a regression tree?\n\n\nShow solution\n\nSplit search. At a node with data (X, y) at that subset, the tree evaluates every candidate split (j, t) — split feature j at threshold t — and picks the one minimising the weighted impurity of the children: \n\\text{score}(j, t) = \\frac{|L|}{|N|} \\cdot I(L) + \\frac{|R|}{|N|} \\cdot I(R),\n where L, R are the data partitioned left (feature j \\le t) and right (feature j &gt; t), |N| is the parent size, and I(\\cdot) is the impurity measure.\nCandidate thresholds for a continuous feature: usually midpoints between consecutive sorted values (CART) or quantile buckets (histogram methods like LightGBM).\nImpurity measures. - Classification: entropy I(p) = -\\sum_k p_k \\log p_k (ID3, C4.5) or Gini I(p) = \\sum_k p_k (1 - p_k) (CART). Both peak at uniform class distribution and are zero at pure nodes. Gini is faster to compute (no log). - Regression: mean squared error I(y) = \\frac{1}{|N|} \\sum_{i \\in N} (y_i - \\bar y_N)^2, or mean absolute error (robust to outliers, slower).\nStopping rule. Standard: stop when min_samples_leaf reached, max_depth reached, or no split reduces impurity by a threshold. Without a stopping rule, trees overfit perfectly on any training set.\n\n\n\nExercise 07 · Lecture 3 — Trees and ensembles · medium · comparison\nCompare bagging (random forest) and boosting (gradient boosting) on three axes: how the ensemble is built, bias–variance reduction, and robustness to hyperparameters.\n\n\nShow solution\n\n\n\n\n\n\n\n\n\n\nBagging (Random Forest)\nBoosting (Gradient Boosting)\n\n\n\n\nHow built\nTrain M independent trees on bootstrap samples + random feature subsets; average their predictions\nTrain M trees sequentially, each one fitting the residual (or gradient) from the previous ensemble\n\n\nBias–variance\nReduces variance (correlated trees → average less variable); barely touches bias. Each tree is already low-bias (deep, overfit); averaging cools the overfit.\nReduces bias progressively (fits residuals the ensemble hasn’t captured yet); variance grows with M, controlled by small learning rate and tree depth\n\n\nRobustness\nVery forgiving. Default hyperparameters work. Good first-model to try. Scales trivially (trees independent → parallelise).\nFinicky. Needs careful tuning of learning_rate, n_estimators, max_depth, subsample, min_child_weight. Easy to overfit with high n_estimators and no early stopping.\n\n\n\nWhen each wins. Bagging on noisy data with many features of similar importance — RF is reliable and parallel. Boosting on cleaner tabular data at competition quality — XGBoost / LightGBM / CatBoost have won most Kaggle tabular competitions for years because when tuned, boosting squeezes out the last percent that bagging leaves on the table.\nCommon hybrid. Random forests are the quick baseline; gradient boosting is the “we’ve measured the baseline and now want to beat it with effort” step.\n\n\n\nExercise 08 · Lecture 4 — Evaluation · medium · interpretation\nWhat does AUC (ROC) mean geometrically? Why can a classifier have AUC = 0.9 but accuracy = 50%?\n\n\nShow solution\n\nGeometric meaning. AUC = area under the ROC curve (true positive rate vs false positive rate, parametrized by the classification threshold). Equivalently, AUC = probability that a randomly-chosen positive is scored higher than a randomly-chosen negative: \n\\text{AUC} = \\mathbb{P}\\!\\left[\\hat p(x^+) &gt; \\hat p(x^-) \\;\\middle|\\; y^+ = 1, y^- = 0\\right].\n AUC = 1 is perfect ranking; AUC = 0.5 is coin flip; AUC = 0 is perfectly wrong.\nAUC = 0.9, accuracy = 50%. The classifier produces good rankings but uses a bad threshold. Example: a probability model outputs \\hat p \\in [0.4, 0.45] for negatives and \\hat p \\in [0.46, 0.51] for positives. Ranking is perfect (every positive ranked above every negative → AUC = 1), but using the default threshold \\hat p &gt; 0.5 classifies most positives as negative and accuracy is close to the negative-class rate.\nLesson. AUC is threshold-independent — it measures ranking quality. Accuracy is threshold-dependent. For a probabilistic model you should (a) report AUC for the ranking quality, (b) separately tune the threshold for your application’s cost structure, (c) re-report the operating-point metrics (precision/recall/F1 at the chosen threshold).\n\n\n\nExercise 09 · Lecture 4 — Evaluation · easy · metrics\nDefine precision, recall, and F1. Give one scenario where each is the right primary metric.\n\n\nShow solution\n\nLet \\text{TP}, \\text{FP}, \\text{FN} be true/false positives and false negatives on the positive class.\n\n\\text{Precision} = \\frac{\\text{TP}}{\\text{TP} + \\text{FP}}, \\qquad \\text{Recall} = \\frac{\\text{TP}}{\\text{TP} + \\text{FN}}, \\qquad F_1 = \\frac{2 \\cdot \\text{Precision} \\cdot \\text{Recall}}{\\text{Precision} + \\text{Recall}}.\n\nPrecision = “when I say positive, how often am I right?” Recall = “of all the real positives, how many did I catch?” F1 = harmonic mean, balancing the two.\nWhen each is primary:\n\nPrecision primary — false positives are expensive. Example: fraud alert pipeline sending transactions to human review; each false positive costs a reviewer’s time. You’re happy to miss some fraud (low recall OK) as long as every alert is credible.\nRecall primary — false negatives are catastrophic. Example: screening for a dangerous disease. Missing a case is worse than a false alarm; you follow up every positive with confirmatory tests.\nF1 primary — asymmetric costs are unclear or roughly balanced, and you want a single scalar summary. Default choice for leaderboards.\n\nBeyond F1: F_\\beta with \\beta &lt; 1 emphasises precision, \\beta &gt; 1 emphasises recall. If you have a real cost matrix, just optimise expected cost directly instead of these summaries.\n\n\n\nExercise 10 · Lecture 5 — Pitfalls · hard · diagnosis\nList five distinct forms of data leakage that silently inflate validation scores. For each, name the symptom you’d see if you checked.\n\n\nShow solution\n\n\nPreprocessing leakage. Scaling or imputing with statistics computed on the full dataset before splitting. Symptom: validation score barely moves if you shuffle labels (information from labels leaked into features via the target-aware imputation); or train-set-only preprocessing recovers much weaker validation.\nTarget leakage. A feature derived from the target itself or something downstream of it. Example: using “customer called support about problem X” as a feature for “did the customer have problem X” — the feature is the label. Symptom: too-good-to-be-true validation; sanity-check feature importance and you’ll find one feature dominates implausibly.\nTemporal leakage. Random split on time-series data: a validation sample’s features depend on later events than its label. Symptom: validation beats production by a big margin; trying a strictly-forward train/validation split drops the number.\nGroup / subject leakage. Same person’s data appears in both train and validation (common in medical / recsys). Model learns to identify the person, not the task. Symptom: performance drops drastically on a new-subjects holdout.\nDuplicate rows / near-duplicates. The same or near-same record appears in train and validation. Symptom: model performs great on exact-dup detection, less so after dedup.\n\nBonus forms. Using post-hoc normalization in cross-validation folds (same as #1, just wearing a disguise); allowing a feature engineered as “average over all other rows in the same category” in both train and validation; training on labels created by an earlier model whose predictions are also in the validation set.\nThe question to ask before trusting any validation number. “Could this feature be computed, at inference time, from the information actually available at inference time?” Any “no” is leakage.\n\n\n\nExercise 11 · Lecture 5 — Pitfalls · medium · class imbalance\nYou have a 99:1 class imbalance (99% negatives, 1% positives). Your classifier achieves 99% accuracy. Why is this not impressive, and what should you do differently?\n\n\nShow solution\n\nWhy not impressive. A constant predictor that always outputs “negative” trivially achieves 99% accuracy — matching the class prior. Your classifier is at most tied with “always say no” on this metric, and you cannot tell them apart. Accuracy is insensitive to the positive class when the positive class is rare — the metric is fully determined by how the classifier performs on negatives.\nWhat to do differently:\n\nUse metrics that see the positive class. Precision, recall, F1 on the positive class; AUC-ROC; AUC-PR (area under precision-recall, often more informative than AUC-ROC when positives are very rare). A constant-negative predictor gets precision = 0 / (0 + 0) undefined; recall = 0; F1 = 0. Any real improvement over it will show immediately.\nThreshold tuning. The default threshold \\hat p &gt; 0.5 is calibrated for balanced classes. Lower it until you hit your operating-point target on precision/recall.\nClass-weighted training or resampling — if the loss is cross-entropy, set class_weight = {0: 1, 1: 99} or equivalent. Caveat: oversampling the minority class in CV folds leaks and overstates performance (see Exercise 10) — oversample inside each fold’s training portion only.\nCheck what features the model is learning. If it never predicts positive, the model found no signal; if it does but with low precision, you need better features (or more positive data). Confusion matrix on validation tells you which failure mode you’re in.\n\nUnderlying lesson. Accuracy is the right metric only when class costs are symmetric and classes are balanced — the two conditions rarely both hold on real problems.\n\n\n\nExercise 12 · Lab 1 — First classifier · easy · reproduction\nIn the first-classifier lab, your model gets 80% test accuracy on a binary task. Before trying anything fancier, what should you check? List four things.\n\n\nShow solution\n\n\nThe class prior. What’s the majority-class baseline? If the data is 80/20 and your model is at 80%, you’re at the null baseline and the model has learned nothing. Check with a DummyClassifier(strategy='most_frequent').\nThe confusion matrix. Accuracy alone can hide “all negatives / few positives” (see Exercise 11). Look at precision and recall per class. If recall is 0 on the minority class, your 80% is fake.\nTrain vs test gap. If train is 95% and test is 80%, the model is overfitting — try more regularisation, less capacity, or more data. If train is 80% and test is 80%, the model is capacity-limited — try a richer model class.\nFeature-by-feature sanity. Correlate each feature with the label. If one feature has suspiciously high correlation (near-perfect), it might be leakage (see Exercise 10). If no feature has meaningful correlation and the model still gets 80%, look for interaction effects (trees will find them automatically; linear models won’t).\n\nBonus fifth check. Learning curve — plot train and validation performance as you vary training-set size. A gap that doesn’t close = need more data (variance-limited); both curves flatlining low = need better features or model class (bias-limited). This diagnoses whether to collect more data, engineer features, or change model — before you waste a week trying hyperparameters that won’t help.\n\n\n\nReturn to the course home.",
-    "crumbs": [
-      "Overview",
-      "Exercises"
-    ]
-  },
-  {
-    "objectID": "lectures/01-pipeline.html",
-    "href": "lectures/01-pipeline.html",
-    "title": "1 · The ML pipeline",
-    "section": "",
-    "text": "Every ML project has (at least) these phases:\n\nProblem framing — supervised? unsupervised? what are you predicting, and why?\nData — collection, cleaning, split\nFeatures — selection, engineering, scaling, encoding\nModel — choice of algorithm, training\nEvaluation — the right metric on the right held-out set\nDeployment — serving predictions in production\nMonitoring — detecting drift, performance decay, failure modes\n\nMost tutorials pretend ML is step 4. Most real projects fail somewhere between steps 1–3 or 5–7.",
+    "text": "WarningStatus\n\n\n\nDraft outline — full content to follow.",
     "crumbs": [
       "Overview",
       "Lectures",
-      "1 · The ML pipeline"
+      "3 · Trees, forests, boosting"
     ]
   },
   {
-    "objectID": "lectures/01-pipeline.html#the-seven-steps",
-    "href": "lectures/01-pipeline.html#the-seven-steps",
-    "title": "1 · The ML pipeline",
-    "section": "",
-    "text": "Every ML project has (at least) these phases:\n\nProblem framing — supervised? unsupervised? what are you predicting, and why?\nData — collection, cleaning, split\nFeatures — selection, engineering, scaling, encoding\nModel — choice of algorithm, training\nEvaluation — the right metric on the right held-out set\nDeployment — serving predictions in production\nMonitoring — detecting drift, performance decay, failure modes\n\nMost tutorials pretend ML is step 4. Most real projects fail somewhere between steps 1–3 or 5–7.",
+    "objectID": "lectures/03-trees-ensembles.html#a-decision-tree-in-one-paragraph",
+    "href": "lectures/03-trees-ensembles.html#a-decision-tree-in-one-paragraph",
+    "title": "3 · Trees, forests, boosting",
+    "section": "A decision tree in one paragraph",
+    "text": "A decision tree in one paragraph\nRecursively split the feature space on the single feature + threshold that most reduces loss (e.g. Gini impurity for classification). Stop when a node has too few samples or is pure. Predict: the majority class (classification) or mean target (regression) of the leaf a sample lands in.\nOne tree is unstable (high variance). But a tree is cheap, handles mixed numeric/categorical features, needs no scaling, and is interpretable. Ensembles of trees fix the variance.",
     "crumbs": [
       "Overview",
       "Lectures",
-      "1 · The ML pipeline"
+      "3 · Trees, forests, boosting"
     ]
   },
   {
-    "objectID": "lectures/01-pipeline.html#the-core-assumption-generalisation",
-    "href": "lectures/01-pipeline.html#the-core-assumption-generalisation",
-    "title": "1 · The ML pipeline",
-    "section": "The core assumption: generalisation",
-    "text": "The core assumption: generalisation\nSupervised learning assumes a joint distribution P(X, Y) on inputs X and labels Y. You see a sample \\{(x_i, y_i)\\} drawn i.i.d. from P, and want to find \\hat{f} such that the generalisation error \nR(\\hat{f}) = \\mathbb{E}_{(X, Y) \\sim P}\\left[\\ell(\\hat{f}(X), Y)\\right]\n is small — small on future draws from P, not the ones you trained on.\n\n\n\n\n\n\nImportantThe fundamental tension\n\n\n\nEvery ML model is a compromise: enough capacity to fit the signal in your training data, little enough to not memorise the noise. “The bias-variance tradeoff” is the formal name. “Overfitting” is the colloquial name for getting it wrong.",
+    "objectID": "lectures/03-trees-ensembles.html#random-forests",
+    "href": "lectures/03-trees-ensembles.html#random-forests",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Random forests",
+    "text": "Random forests\nTrain many trees, each on a bootstrap sample of the data, each considering only a random subset of features at each split. Average their predictions (regression) or vote (classification). Three sources of randomisation decorrelate the trees, so their average generalises better than any single tree.\nfrom sklearn.ensemble import RandomForestClassifier\nRandomForestClassifier(n_estimators=300, max_features=\"sqrt\", n_jobs=-1).fit(X_train, y_train)\nParameters that actually matter: n_estimators (more is better, slower), max_depth (limit to combat overfitting on noisy data), max_features.",
     "crumbs": [
       "Overview",
       "Lectures",
-      "1 · The ML pipeline"
+      "3 · Trees, forests, boosting"
     ]
   },
   {
-    "objectID": "lectures/01-pipeline.html#two-broad-families",
-    "href": "lectures/01-pipeline.html#two-broad-families",
-    "title": "1 · The ML pipeline",
-    "section": "Two broad families",
-    "text": "Two broad families\n\n\n\n\n\n\n\n\nFamily\nWhat you know\nGoal\n\n\n\n\nSupervised\n(x_i, y_i) pairs\nPredict y for new x\n\n\nUnsupervised\nx_i only\nStructure: clusters, low-dim representations, density\n\n\n\nThis course covers both, but spends more time on supervised (it’s where the practical traps are).",
+    "objectID": "lectures/03-trees-ensembles.html#gradient-boosting",
+    "href": "lectures/03-trees-ensembles.html#gradient-boosting",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Gradient boosting",
+    "text": "Gradient boosting\nInstead of averaging independent trees, fit trees sequentially, each one predicting the residuals of the ensemble so far. Modern implementations (XGBoost, LightGBM, CatBoost) add histogram binning, regularisation, and clever loss formulations.\nimport lightgbm as lgb\nlgb.LGBMClassifier(n_estimators=500, learning_rate=0.05, num_leaves=31).fit(X_train, y_train)",
     "crumbs": [
       "Overview",
       "Lectures",
-      "1 · The ML pipeline"
+      "3 · Trees, forests, boosting"
     ]
   },
   {
-    "objectID": "lectures/01-pipeline.html#a-tiny-supervised-example",
-    "href": "lectures/01-pipeline.html#a-tiny-supervised-example",
-    "title": "1 · The ML pipeline",
-    "section": "A tiny supervised example",
-    "text": "A tiny supervised example\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.pipeline import make_pipeline\n\nX, y = load_breast_cancer(return_X_y=True)\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.3, stratify=y, random_state=42\n)\n\nmodel = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))\nmodel.fit(X_train, y_train)\n\nprint(f\"Train accuracy: {model.score(X_train, y_train):.3f}\")\nprint(f\"Test accuracy:  {model.score(X_test,  y_test):.3f}\")\nFive lines of work. We’ll spend the rest of the course on why those five lines are not enough: what metric should you actually report (accuracy is a lie for imbalanced classes), how to cross-validate properly, where leakage hides in that StandardScaler if you’re not careful.",
+    "objectID": "lectures/03-trees-ensembles.html#when-to-prefer-which",
+    "href": "lectures/03-trees-ensembles.html#when-to-prefer-which",
+    "title": "3 · Trees, forests, boosting",
+    "section": "When to prefer which",
+    "text": "When to prefer which\n\n\n\n\n\n\n\nProblem\nFirst choice\n\n\n\n\nTabular, interpretability matters\nLogistic regression + careful feature engineering\n\n\nTabular, prediction-quality dominates\nLightGBM or XGBoost\n\n\nTabular, small data, don’t want to tune\nRandom forest\n\n\nImages / text / audio\nNot a tree — deep learning",
     "crumbs": [
       "Overview",
       "Lectures",
-      "1 · The ML pipeline"
+      "3 · Trees, forests, boosting"
     ]
   },
   {
-    "objectID": "lectures/01-pipeline.html#next",
-    "href": "lectures/01-pipeline.html#next",
-    "title": "1 · The ML pipeline",
+    "objectID": "lectures/03-trees-ensembles.html#next",
+    "href": "lectures/03-trees-ensembles.html#next",
+    "title": "3 · Trees, forests, boosting",
     "section": "Next",
-    "text": "Next\n→ Lecture 2 · Supervised learning: regression and classification",
+    "text": "Next\n→ Lecture 4 · Honest evaluation",
     "crumbs": [
       "Overview",
       "Lectures",
-      "1 · The ML pipeline"
+      "3 · Trees, forests, boosting"
     ]
   },
   {
@@ -712,6 +457,261 @@
       "Overview",
       "Lectures",
       "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html",
+    "href": "lectures/01-pipeline.html",
+    "title": "1 · The ML pipeline",
+    "section": "",
+    "text": "Every ML project has (at least) these phases:\n\nProblem framing — supervised? unsupervised? what are you predicting, and why?\nData — collection, cleaning, split\nFeatures — selection, engineering, scaling, encoding\nModel — choice of algorithm, training\nEvaluation — the right metric on the right held-out set\nDeployment — serving predictions in production\nMonitoring — detecting drift, performance decay, failure modes\n\nMost tutorials pretend ML is step 4. Most real projects fail somewhere between steps 1–3 or 5–7.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#the-seven-steps",
+    "href": "lectures/01-pipeline.html#the-seven-steps",
+    "title": "1 · The ML pipeline",
+    "section": "",
+    "text": "Every ML project has (at least) these phases:\n\nProblem framing — supervised? unsupervised? what are you predicting, and why?\nData — collection, cleaning, split\nFeatures — selection, engineering, scaling, encoding\nModel — choice of algorithm, training\nEvaluation — the right metric on the right held-out set\nDeployment — serving predictions in production\nMonitoring — detecting drift, performance decay, failure modes\n\nMost tutorials pretend ML is step 4. Most real projects fail somewhere between steps 1–3 or 5–7.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#the-core-assumption-generalisation",
+    "href": "lectures/01-pipeline.html#the-core-assumption-generalisation",
+    "title": "1 · The ML pipeline",
+    "section": "The core assumption: generalisation",
+    "text": "The core assumption: generalisation\nSupervised learning assumes a joint distribution P(X, Y) on inputs X and labels Y. You see a sample \\{(x_i, y_i)\\} drawn i.i.d. from P, and want to find \\hat{f} such that the generalisation error \nR(\\hat{f}) = \\mathbb{E}_{(X, Y) \\sim P}\\left[\\ell(\\hat{f}(X), Y)\\right]\n is small — small on future draws from P, not the ones you trained on.\n\n\n\n\n\n\nImportantThe fundamental tension\n\n\n\nEvery ML model is a compromise: enough capacity to fit the signal in your training data, little enough to not memorise the noise. “The bias-variance tradeoff” is the formal name. “Overfitting” is the colloquial name for getting it wrong.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#two-broad-families",
+    "href": "lectures/01-pipeline.html#two-broad-families",
+    "title": "1 · The ML pipeline",
+    "section": "Two broad families",
+    "text": "Two broad families\n\n\n\n\n\n\n\n\nFamily\nWhat you know\nGoal\n\n\n\n\nSupervised\n(x_i, y_i) pairs\nPredict y for new x\n\n\nUnsupervised\nx_i only\nStructure: clusters, low-dim representations, density\n\n\n\nThis course covers both, but spends more time on supervised (it’s where the practical traps are).",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#a-tiny-supervised-example",
+    "href": "lectures/01-pipeline.html#a-tiny-supervised-example",
+    "title": "1 · The ML pipeline",
+    "section": "A tiny supervised example",
+    "text": "A tiny supervised example\nfrom sklearn.datasets import load_breast_cancer\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.pipeline import make_pipeline\n\nX, y = load_breast_cancer(return_X_y=True)\nX_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.3, stratify=y, random_state=42\n)\n\nmodel = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))\nmodel.fit(X_train, y_train)\n\nprint(f\"Train accuracy: {model.score(X_train, y_train):.3f}\")\nprint(f\"Test accuracy:  {model.score(X_test,  y_test):.3f}\")\nFive lines of work. We’ll spend the rest of the course on why those five lines are not enough: what metric should you actually report (accuracy is a lie for imbalanced classes), how to cross-validate properly, where leakage hides in that StandardScaler if you’re not careful.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/01-pipeline.html#next",
+    "href": "lectures/01-pipeline.html#next",
+    "title": "1 · The ML pipeline",
+    "section": "Next",
+    "text": "Next\n→ Lecture 2 · Supervised learning: regression and classification",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "1 · The ML pipeline"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html",
+    "href": "lectures/05-pitfalls.html",
+    "title": "5 · Pitfalls",
+    "section": "",
+    "text": "WarningStatus\n\n\n\nDraft outline — case studies to follow.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#data-leakage",
+    "href": "lectures/05-pitfalls.html#data-leakage",
+    "title": "5 · Pitfalls",
+    "section": "Data leakage",
+    "text": "Data leakage\nThe symptom: your cross-validation score is suspiciously high. The cause: information from the test set has leaked into training.\nCommon sources:\n\nTarget leakage: a feature that is, or trivially derives from, the target. E.g., including insurance_claim_approved as a feature when predicting claim_filed — the second implies the first.\nFeature-engineering leakage: fitting StandardScaler on the full dataset before splitting. The scaler has seen the test set. Fit inside the pipeline, inside the CV fold.\nTime leakage: random-shuffling time-series data. Future info in training.\nGroup leakage: the same patient’s visits in both train and test. The model memorises the patient, not the disease.\n\n\n\n\n\n\n\nTipRule of thumb\n\n\n\nIf your pipeline includes anything that touches the full dataset before the split, suspect leakage.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#selection-bias-in-evaluation",
+    "href": "lectures/05-pitfalls.html#selection-bias-in-evaluation",
+    "title": "5 · Pitfalls",
+    "section": "Selection bias in evaluation",
+    "text": "Selection bias in evaluation\nYou tried 50 models on the same held-out set and picked the best one. That best score is biased upward — multiple testing. Use a separate validation set for model selection, a held-out test set for the final number.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#overfitting-via-hyperparameter-search",
+    "href": "lectures/05-pitfalls.html#overfitting-via-hyperparameter-search",
+    "title": "5 · Pitfalls",
+    "section": "Overfitting via hyperparameter search",
+    "text": "Overfitting via hyperparameter search\nGrid search on max_depth × learning_rate × n_estimators × subsample × ... can overfit the CV set itself. Mitigations: nested CV, hold out a final test set the search never touches, use random search with a budget.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#distribution-shift",
+    "href": "lectures/05-pitfalls.html#distribution-shift",
+    "title": "5 · Pitfalls",
+    "section": "Distribution shift",
+    "text": "Distribution shift\nThe deployed model sees a different distribution than the training data (seasonal, demographic, adversarial). Symptoms are gradual accuracy decay. Detection: monitor feature distributions and prediction confidence in production — see MLOps for how.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#confounders-and-causality",
+    "href": "lectures/05-pitfalls.html#confounders-and-causality",
+    "title": "5 · Pitfalls",
+    "section": "Confounders and causality",
+    "text": "Confounders and causality\nCorrelation ≠ causation. A predictor that boosts cross-validation performance can be a confounder (e.g., hospital ID in a diagnosis model — it picks up which hospital, not what condition). If you plan to intervene on the predictions, you need a causal story, not a correlation.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#next",
+    "href": "lectures/05-pitfalls.html#next",
+    "title": "5 · Pitfalls",
+    "section": "Next",
+    "text": "Next\nReturn to course home · or try Lab 1 · First classifier",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "about.html",
+    "href": "about.html",
+    "title": "About this course",
+    "section": "",
+    "text": "An upper-undergraduate / graduate course on classical machine learning, delivered open-access by AIRINA Labs. The applied track companion to the academic Statistics and Probability courses.",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#scope-and-audience",
+    "href": "about.html#scope-and-audience",
+    "title": "About this course",
+    "section": "",
+    "text": "An upper-undergraduate / graduate course on classical machine learning, delivered open-access by AIRINA Labs. The applied track companion to the academic Statistics and Probability courses.",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#prerequisites",
+    "href": "about.html#prerequisites",
+    "title": "About this course",
+    "section": "Prerequisites",
+    "text": "Prerequisites\n\n\n\nTopic\nLevel needed\n\n\n\n\nLinear algebra\nVectors, matrices, SVD intuition\n\n\nProbability\nConditional expectation, Bayes, maximum likelihood\n\n\nPython\npandas + numpy fluency\n\n\nStatistics\nHypothesis testing, confidence intervals\n\n\n\nDeep learning is not a prerequisite — it builds on this course, not before it.",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#software",
+    "href": "about.html#software",
+    "title": "About this course",
+    "section": "Software",
+    "text": "Software\n# Create a conda env (or venv + pip)\nconda create -n ml python=3.11 numpy pandas scikit-learn matplotlib \\\n                   seaborn jupyter xgboost lightgbm\nconda activate ml\nA pinned environment.yml will be added when labs stabilise.",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#licence",
+    "href": "about.html#licence",
+    "title": "About this course",
+    "section": "Licence",
+    "text": "Licence\n\nContent: CC BY 4.0\nCode: MIT",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#citation",
+    "href": "about.html#citation",
+    "title": "About this course",
+    "section": "Citation",
+    "text": "Citation\n@misc{airina2026ml,\n  title        = {Machine Learning},\n  author       = {{AIRINA Labs}},\n  year         = {2026},\n  howpublished = {\\url{https://airina-labs.github.io/machine-learning/}}\n}",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "about.html#related",
+    "href": "about.html#related",
+    "title": "About this course",
+    "section": "Related",
+    "text": "Related\n\nFull catalogue · MLOps course · TDA course · Linear Algebra with Julia\nMachine Learning PDF notes (FR + EN) — self-contained textbook companion",
+    "crumbs": [
+      "Overview",
+      "About"
+    ]
+  },
+  {
+    "objectID": "exercises.html",
+    "href": "exercises.html",
+    "title": "Exercises",
+    "section": "",
+    "text": "The exercises are graded easy / medium / hard and tagged by lecture. Solutions sit behind an expandable Show solution fold — try to write yours down first. Items marked open have no single correct answer; a satisfactory response is graded on the quality of the argument, not a numeric match.",
+    "crumbs": [
+      "Overview",
+      "Exercises"
+    ]
+  },
+  {
+    "objectID": "exercises.html#the-bank",
+    "href": "exercises.html#the-bank",
+    "title": "Exercises",
+    "section": "The bank",
+    "text": "The bank\n\nExercise 01 · Lecture 1 — Pipeline · easy · design\nDescribe the main stages of a typical supervised-learning pipeline. Which stage is the most common source of silent bugs in production?\n\n\nShow solution\n\nCanonical stages:\n\nData collection — logging, API pulls, labeling.\nData cleaning — deduplication, type casting, handling missing values.\nFeature engineering / preprocessing — scaling, encoding, interactions.\nTrain / validation / test split — chronological or random, respecting groups.\nModel training — hyperparameter selection on validation, final fit.\nEvaluation — on held-out test, with calibrated metrics.\nDeployment and monitoring — serving, logging, drift detection.\n\nMost common silent-bug source. Stage 3, feature engineering, especially when done before the train/test split rather than inside a pipeline fit to training data only. Classic forms: computing a mean / std on the full dataset (data leakage), using future information in a time-series feature, letting label-encoded categories leak class information. These bugs raise validation scores silently — the model looks great until it hits production.\nThe second most common is stage 4: wrong splitting discipline (e.g., randomly splitting user-level data that should have been grouped by user, or shuffling time series).\n\n\n\nExercise 02 · Lecture 1 — Pipeline · medium · reasoning\nWhy do we split data into three — train / validation / test — rather than just train/test with cross-validation?\n\n\nShow solution\n\nTrain. The data you fit model parameters on.\nValidation. The data you use to choose hyperparameters, feature sets, model architectures — anything the researcher adjusts in response to performance feedback.\nTest. A locked-away set, touched exactly once, to estimate generalisation.\nWhy not just train + CV + test?\nCross-validation on the training set is a good way to select hyperparameters. But each time you evaluate on CV and decide “use \\lambda = 0.01 instead of \\lambda = 0.1 because CV loss is lower,” you leak information from the CV folds into your choice — you’re implicitly fitting to the CV splits. After many such decisions (model type, regularisation, feature set, preprocessing), the CV estimate is optimistic — it’s no longer an honest estimate of generalisation.\nThe test set exists to receive a single final evaluation after all decisions are frozen. Looking at test performance before freezing decisions and then adjusting = silently returning to the old train/validate pattern, where “validate” = “test” and the estimate is corrupted.\nRule of thumb. CV on train → tune hyperparameters. Test once at the end → report the number in the paper. If the test number disappoints, you cannot go back and retune — you have to either (a) accept it, or (b) collect fresh test data.\n\n\n\nExercise 03 · Lecture 2 — Supervised · medium · calculation\nDerive the closed-form solution of linear regression: minimize L(\\beta) = \\|y - X\\beta\\|^2 over \\beta \\in \\mathbb{R}^p. State the complexity of computing \\hat\\beta.\n\n\nShow solution\n\nL(\\beta) = (y - X\\beta)^\\top (y - X\\beta) = y^\\top y - 2y^\\top X\\beta + \\beta^\\top X^\\top X \\beta.\n\\nabla_\\beta L = -2 X^\\top y + 2 X^\\top X \\beta = 0 gives the normal equation: \nX^\\top X \\beta = X^\\top y \\quad \\Longrightarrow \\quad \\boxed{\\hat\\beta = (X^\\top X)^{-1} X^\\top y}\n assuming X^\\top X is invertible (equivalently, X has full column rank).\nComplexity. - Form X^\\top X: O(n p^2). - Invert (or solve the linear system via Cholesky): O(p^3). - Total: O(np^2 + p^3).\nFor n \\gg p the first term dominates. In practice we never explicitly invert — we solve the linear system by Cholesky factorisation, or use QR decomposition of X directly for numerical stability when X^\\top X is ill-conditioned. For p in the millions, iterative methods (LSQR, conjugate gradient) replace the direct solve.\n\n\n\nExercise 04 · Lecture 2 — Supervised · medium · derivation\nFor binary logistic regression with features x \\in \\mathbb{R}^p and labels y \\in \\{0, 1\\}, the model is p_\\beta(y=1|x) = \\sigma(x^\\top \\beta) where \\sigma(z) = 1/(1 + e^{-z}). Write the negative log-likelihood and compute its gradient with respect to \\beta.\n\n\nShow solution\n\nFor n iid samples (x_i, y_i): \n\\mathcal{L}(\\beta) = -\\sum_{i=1}^{n} \\left[y_i \\log \\sigma(x_i^\\top \\beta) + (1 - y_i) \\log(1 - \\sigma(x_i^\\top \\beta))\\right].\n\nUsing \\sigma'(z) = \\sigma(z)(1 - \\sigma(z)): \n\\frac{\\partial}{\\partial \\beta} \\log \\sigma(x_i^\\top \\beta) = (1 - \\sigma(x_i^\\top \\beta)) x_i, \\qquad \\frac{\\partial}{\\partial \\beta} \\log (1 - \\sigma(x_i^\\top \\beta)) = -\\sigma(x_i^\\top \\beta) x_i.\n\nSubstituting: \n\\nabla_\\beta \\mathcal{L} = -\\sum_i \\left[y_i (1 - \\sigma_i) x_i - (1 - y_i) \\sigma_i x_i\\right] = -\\sum_i (y_i - \\sigma_i) x_i = \\sum_i (\\sigma_i - y_i) x_i,\n where \\sigma_i = \\sigma(x_i^\\top \\beta). In matrix form: \n\\boxed{\\nabla_\\beta \\mathcal{L} = X^\\top (\\sigma - y).}\n\nThis is Newton-updatable (the Hessian is X^\\top W X with W = \\operatorname{diag}(\\sigma_i(1 - \\sigma_i)) — IRLS), or directly SGD-trainable.\n\n\n\nExercise 05 · Lecture 2 — Supervised · hard · bias-variance\nState the bias–variance decomposition of expected squared-loss prediction error for a learning algorithm \\hat f trained on random dataset \\mathcal{D}. Name one lever to reduce each term.\n\n\nShow solution\n\nLet y = f^*(x) + \\varepsilon with \\mathbb{E}[\\varepsilon] = 0, \\operatorname{Var}[\\varepsilon] = \\sigma^2. The expected squared error at x, averaged over training sets \\mathcal{D}: \n\\mathbb{E}_{\\mathcal{D}, \\varepsilon}\\!\\left[(y - \\hat f_\\mathcal{D}(x))^2\\right] = \\underbrace{\\left(\\mathbb{E}_\\mathcal{D}[\\hat f_\\mathcal{D}(x)] - f^*(x)\\right)^2}_{\\text{bias}^2(x)} + \\underbrace{\\operatorname{Var}_\\mathcal{D}[\\hat f_\\mathcal{D}(x)]}_{\\text{variance}} + \\underbrace{\\sigma^2}_{\\text{irreducible noise}}.\n\nLevers. - Bias: add model capacity (deeper trees, more features, larger network, less regularisation, richer function class). Reduces how badly \\hat f underfits f^* on average. - Variance: ensembling (bagging, model averaging), more regularisation, more training data, smaller model, feature selection. Reduces how much \\hat f depends on the specific training sample. - Noise: nothing from modeling side. Reduce by cleaner labels, better features, denser measurements — a data-collection problem, not a modeling problem.\nThe core trade-off. Reducing bias usually increases variance, and vice versa. The optimum depends on the signal-to-noise ratio and sample size. Low-bias-low-variance is achieved only by having enough data and a model class matched to the truth.\n\n\n\nExercise 06 · Lecture 3 — Trees and ensembles · medium · algorithm\nExplain how a decision tree chooses a split at a node. What criterion is minimized for a classification tree vs a regression tree?\n\n\nShow solution\n\nSplit search. At a node with data (X, y) at that subset, the tree evaluates every candidate split (j, t) — split feature j at threshold t — and picks the one minimising the weighted impurity of the children: \n\\text{score}(j, t) = \\frac{|L|}{|N|} \\cdot I(L) + \\frac{|R|}{|N|} \\cdot I(R),\n where L, R are the data partitioned left (feature j \\le t) and right (feature j &gt; t), |N| is the parent size, and I(\\cdot) is the impurity measure.\nCandidate thresholds for a continuous feature: usually midpoints between consecutive sorted values (CART) or quantile buckets (histogram methods like LightGBM).\nImpurity measures. - Classification: entropy I(p) = -\\sum_k p_k \\log p_k (ID3, C4.5) or Gini I(p) = \\sum_k p_k (1 - p_k) (CART). Both peak at uniform class distribution and are zero at pure nodes. Gini is faster to compute (no log). - Regression: mean squared error I(y) = \\frac{1}{|N|} \\sum_{i \\in N} (y_i - \\bar y_N)^2, or mean absolute error (robust to outliers, slower).\nStopping rule. Standard: stop when min_samples_leaf reached, max_depth reached, or no split reduces impurity by a threshold. Without a stopping rule, trees overfit perfectly on any training set.\n\n\n\nExercise 07 · Lecture 3 — Trees and ensembles · medium · comparison\nCompare bagging (random forest) and boosting (gradient boosting) on three axes: how the ensemble is built, bias–variance reduction, and robustness to hyperparameters.\n\n\nShow solution\n\n\n\n\n\n\n\n\n\n\nBagging (Random Forest)\nBoosting (Gradient Boosting)\n\n\n\n\nHow built\nTrain M independent trees on bootstrap samples + random feature subsets; average their predictions\nTrain M trees sequentially, each one fitting the residual (or gradient) from the previous ensemble\n\n\nBias–variance\nReduces variance (correlated trees → average less variable); barely touches bias. Each tree is already low-bias (deep, overfit); averaging cools the overfit.\nReduces bias progressively (fits residuals the ensemble hasn’t captured yet); variance grows with M, controlled by small learning rate and tree depth\n\n\nRobustness\nVery forgiving. Default hyperparameters work. Good first-model to try. Scales trivially (trees independent → parallelise).\nFinicky. Needs careful tuning of learning_rate, n_estimators, max_depth, subsample, min_child_weight. Easy to overfit with high n_estimators and no early stopping.\n\n\n\nWhen each wins. Bagging on noisy data with many features of similar importance — RF is reliable and parallel. Boosting on cleaner tabular data at competition quality — XGBoost / LightGBM / CatBoost have won most Kaggle tabular competitions for years because when tuned, boosting squeezes out the last percent that bagging leaves on the table.\nCommon hybrid. Random forests are the quick baseline; gradient boosting is the “we’ve measured the baseline and now want to beat it with effort” step.\n\n\n\nExercise 08 · Lecture 4 — Evaluation · medium · interpretation\nWhat does AUC (ROC) mean geometrically? Why can a classifier have AUC = 0.9 but accuracy = 50%?\n\n\nShow solution\n\nGeometric meaning. AUC = area under the ROC curve (true positive rate vs false positive rate, parametrized by the classification threshold). Equivalently, AUC = probability that a randomly-chosen positive is scored higher than a randomly-chosen negative: \n\\text{AUC} = \\mathbb{P}\\!\\left[\\hat p(x^+) &gt; \\hat p(x^-) \\;\\middle|\\; y^+ = 1, y^- = 0\\right].\n AUC = 1 is perfect ranking; AUC = 0.5 is coin flip; AUC = 0 is perfectly wrong.\nAUC = 0.9, accuracy = 50%. The classifier produces good rankings but uses a bad threshold. Example: a probability model outputs \\hat p \\in [0.4, 0.45] for negatives and \\hat p \\in [0.46, 0.51] for positives. Ranking is perfect (every positive ranked above every negative → AUC = 1), but using the default threshold \\hat p &gt; 0.5 classifies most positives as negative and accuracy is close to the negative-class rate.\nLesson. AUC is threshold-independent — it measures ranking quality. Accuracy is threshold-dependent. For a probabilistic model you should (a) report AUC for the ranking quality, (b) separately tune the threshold for your application’s cost structure, (c) re-report the operating-point metrics (precision/recall/F1 at the chosen threshold).\n\n\n\nExercise 09 · Lecture 4 — Evaluation · easy · metrics\nDefine precision, recall, and F1. Give one scenario where each is the right primary metric.\n\n\nShow solution\n\nLet \\text{TP}, \\text{FP}, \\text{FN} be true/false positives and false negatives on the positive class.\n\n\\text{Precision} = \\frac{\\text{TP}}{\\text{TP} + \\text{FP}}, \\qquad \\text{Recall} = \\frac{\\text{TP}}{\\text{TP} + \\text{FN}}, \\qquad F_1 = \\frac{2 \\cdot \\text{Precision} \\cdot \\text{Recall}}{\\text{Precision} + \\text{Recall}}.\n\nPrecision = “when I say positive, how often am I right?” Recall = “of all the real positives, how many did I catch?” F1 = harmonic mean, balancing the two.\nWhen each is primary:\n\nPrecision primary — false positives are expensive. Example: fraud alert pipeline sending transactions to human review; each false positive costs a reviewer’s time. You’re happy to miss some fraud (low recall OK) as long as every alert is credible.\nRecall primary — false negatives are catastrophic. Example: screening for a dangerous disease. Missing a case is worse than a false alarm; you follow up every positive with confirmatory tests.\nF1 primary — asymmetric costs are unclear or roughly balanced, and you want a single scalar summary. Default choice for leaderboards.\n\nBeyond F1: F_\\beta with \\beta &lt; 1 emphasises precision, \\beta &gt; 1 emphasises recall. If you have a real cost matrix, just optimise expected cost directly instead of these summaries.\n\n\n\nExercise 10 · Lecture 5 — Pitfalls · hard · diagnosis\nList five distinct forms of data leakage that silently inflate validation scores. For each, name the symptom you’d see if you checked.\n\n\nShow solution\n\n\nPreprocessing leakage. Scaling or imputing with statistics computed on the full dataset before splitting. Symptom: validation score barely moves if you shuffle labels (information from labels leaked into features via the target-aware imputation); or train-set-only preprocessing recovers much weaker validation.\nTarget leakage. A feature derived from the target itself or something downstream of it. Example: using “customer called support about problem X” as a feature for “did the customer have problem X” — the feature is the label. Symptom: too-good-to-be-true validation; sanity-check feature importance and you’ll find one feature dominates implausibly.\nTemporal leakage. Random split on time-series data: a validation sample’s features depend on later events than its label. Symptom: validation beats production by a big margin; trying a strictly-forward train/validation split drops the number.\nGroup / subject leakage. Same person’s data appears in both train and validation (common in medical / recsys). Model learns to identify the person, not the task. Symptom: performance drops drastically on a new-subjects holdout.\nDuplicate rows / near-duplicates. The same or near-same record appears in train and validation. Symptom: model performs great on exact-dup detection, less so after dedup.\n\nBonus forms. Using post-hoc normalization in cross-validation folds (same as #1, just wearing a disguise); allowing a feature engineered as “average over all other rows in the same category” in both train and validation; training on labels created by an earlier model whose predictions are also in the validation set.\nThe question to ask before trusting any validation number. “Could this feature be computed, at inference time, from the information actually available at inference time?” Any “no” is leakage.\n\n\n\nExercise 11 · Lecture 5 — Pitfalls · medium · class imbalance\nYou have a 99:1 class imbalance (99% negatives, 1% positives). Your classifier achieves 99% accuracy. Why is this not impressive, and what should you do differently?\n\n\nShow solution\n\nWhy not impressive. A constant predictor that always outputs “negative” trivially achieves 99% accuracy — matching the class prior. Your classifier is at most tied with “always say no” on this metric, and you cannot tell them apart. Accuracy is insensitive to the positive class when the positive class is rare — the metric is fully determined by how the classifier performs on negatives.\nWhat to do differently:\n\nUse metrics that see the positive class. Precision, recall, F1 on the positive class; AUC-ROC; AUC-PR (area under precision-recall, often more informative than AUC-ROC when positives are very rare). A constant-negative predictor gets precision = 0 / (0 + 0) undefined; recall = 0; F1 = 0. Any real improvement over it will show immediately.\nThreshold tuning. The default threshold \\hat p &gt; 0.5 is calibrated for balanced classes. Lower it until you hit your operating-point target on precision/recall.\nClass-weighted training or resampling — if the loss is cross-entropy, set class_weight = {0: 1, 1: 99} or equivalent. Caveat: oversampling the minority class in CV folds leaks and overstates performance (see Exercise 10) — oversample inside each fold’s training portion only.\nCheck what features the model is learning. If it never predicts positive, the model found no signal; if it does but with low precision, you need better features (or more positive data). Confusion matrix on validation tells you which failure mode you’re in.\n\nUnderlying lesson. Accuracy is the right metric only when class costs are symmetric and classes are balanced — the two conditions rarely both hold on real problems.\n\n\n\nExercise 12 · Lab 1 — First classifier · easy · reproduction\nIn the first-classifier lab, your model gets 80% test accuracy on a binary task. Before trying anything fancier, what should you check? List four things.\n\n\nShow solution\n\n\nThe class prior. What’s the majority-class baseline? If the data is 80/20 and your model is at 80%, you’re at the null baseline and the model has learned nothing. Check with a DummyClassifier(strategy='most_frequent').\nThe confusion matrix. Accuracy alone can hide “all negatives / few positives” (see Exercise 11). Look at precision and recall per class. If recall is 0 on the minority class, your 80% is fake.\nTrain vs test gap. If train is 95% and test is 80%, the model is overfitting — try more regularisation, less capacity, or more data. If train is 80% and test is 80%, the model is capacity-limited — try a richer model class.\nFeature-by-feature sanity. Correlate each feature with the label. If one feature has suspiciously high correlation (near-perfect), it might be leakage (see Exercise 10). If no feature has meaningful correlation and the model still gets 80%, look for interaction effects (trees will find them automatically; linear models won’t).\n\nBonus fifth check. Learning curve — plot train and validation performance as you vary training-set size. A gap that doesn’t close = need more data (variance-limited); both curves flatlining low = need better features or model class (bias-limited). This diagnoses whether to collect more data, engineer features, or change model — before you waste a week trying hyperparameters that won’t help.\n\n\n\nReturn to the course home.",
+    "crumbs": [
+      "Overview",
+      "Exercises"
     ]
   }
 ]
