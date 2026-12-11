@@ -1,48 +1,220 @@
 ---
 title: "3 · Trees, forests, boosting"
 subtitle: "Why tree ensembles dominate tabular ML"
+description: "Decision trees and their ensembles — bagging (random forests) for variance reduction and boosting (XGBoost, LightGBM, CatBoost) for sequential bias reduction. The practitioner's view of why these methods still win on tabular data."
 ---
 
-::: {.callout-warning}
-### Status
-Draft outline — full content to follow.
-:::
+## What you'll get from this lecture
 
-## A decision tree in one paragraph
+By the end of this page you'll be able to:
 
-Recursively split the feature space on the single feature + threshold that most reduces loss (e.g. Gini impurity for classification). Stop when a node has too few samples or is pure. Predict: the majority class (classification) or mean target (regression) of the leaf a sample lands in.
+- State the decision-tree learning algorithm — splitting criterion, stopping rules, and why a single deep tree always overfits.
+- Explain the variance-reduction mechanism of bagging and the two sources of randomisation in a random forest (bootstrap + feature subsampling).
+- Explain the bias-reduction mechanism of gradient boosting and why early stopping is not optional.
+- Pick between random forests and gradient-boosted trees given the size, noise level, and tuning budget of your problem.
 
-One tree is unstable (high variance). But a tree is cheap, handles mixed numeric/categorical features, needs no scaling, and is interpretable. Ensembles of trees fix the variance.
+## A single decision tree
 
-## Random forests
+**The algorithm.** Given $(X, y)$ with $X \in \mathbb{R}^{n \times p}$ and $y \in \mathbb{R}^n$ (regression) or $y \in \{1, \ldots, K\}^n$ (classification), a decision tree recursively partitions the feature space into axis-aligned rectangles. At each node, pick a feature $j$ and threshold $t$ and split the current region $R$ into
 
-Train many trees, each on a bootstrap sample of the data, each considering only a random subset of features at each split. Average their predictions (regression) or vote (classification). Three sources of randomisation decorrelate the trees, so their average generalises better than any single tree.
+$$
+R_L(j, t) = \{x \in R : x_j \le t\}, \qquad R_R(j, t) = \{x \in R : x_j > t\}.
+$$
+
+The split $(j, t)$ is chosen to minimise the weighted impurity of the children:
+
+$$
+(j^\star, t^\star) \;=\; \arg\min_{j, t} \; \frac{|R_L|}{|R|}\, \mathcal{I}(R_L) \;+\; \frac{|R_R|}{|R|}\, \mathcal{I}(R_R).
+$$
+
+**Impurity criteria.**
+
+- **Gini** (classification, scikit-learn default): $\mathcal{I}_{\text{Gini}}(R) = \sum_{k=1}^K p_k(1 - p_k)$, where $p_k$ is the fraction of class $k$ in $R$. Maximised at the uniform distribution, zero on a pure node.
+- **Entropy** (classification): $\mathcal{I}_H(R) = -\sum_k p_k \log p_k$. Qualitatively similar to Gini; gives nearly identical trees in practice.
+- **MSE** (regression, default): $\mathcal{I}_{\text{MSE}}(R) = \frac{1}{|R|} \sum_{i \in R} (y_i - \bar y_R)^2$, which equals the variance of $y$ inside $R$. The best split maximises variance reduction.
+- **MAE** (regression): $\frac{1}{|R|} \sum_{i \in R} |y_i - \text{med}(y_R)|$. Robust to outliers but slower — scikit-learn computes it exactly only when `criterion="absolute_error"`.
+
+**Prediction.** For a new point $x$, traverse the tree until you land in a leaf $R_\ell$; predict $\bar y_{R_\ell}$ (regression) or $\arg\max_k p_k^{R_\ell}$ (classification).
+
+**The overfitting pathology.** If left unconstrained, the recursion continues until every leaf contains a single training point (or all points in a leaf share the same label). At that point the tree achieves zero training error on any non-contradictory dataset — and essentially zero generalisation. The mitigations:
+
+- **Pre-pruning**: stop early. Parameters `max_depth`, `min_samples_split`, `min_samples_leaf`, `min_impurity_decrease`. Cheap but crude — you don't know the right depth without CV.
+- **Post-pruning** (cost-complexity pruning): grow the full tree, then prune back by minimising $\sum_\ell \mathcal{I}(R_\ell) + \alpha |T|$. Scikit-learn exposes this via `ccp_alpha`, with `cost_complexity_pruning_path` returning the pruning sequence.
+
+See *Elements of Statistical Learning* (Hastie, Tibshirani & Friedman, 2nd ed., ch. 9) for the full treatment of CART, including the regression/classification duality and pruning theory.
+
+## Why trees are attractive — and why one tree is never enough
+
+A single tree has a short list of real virtues: it handles mixed numeric and categorical features without encoding, it needs no scaling, it is invariant to monotone transformations of individual features, it produces calibrated conditional distributions on each leaf, and the resulting partition is human-readable if the tree is small.
+
+The vice is variance. Small perturbations of the training set — a few swapped rows, a different bootstrap — produce very different trees, because the greedy split choice at the root propagates all the way down. Two trees trained on slightly different draws of the same distribution disagree far more than two fits of a linear model would. That instability is exactly what ensembles exploit.
+
+## Bagging and random forests
+
+**Bagging** (bootstrap aggregating, Breiman 1996) is variance reduction by averaging. Draw $B$ bootstrap samples $(X^{(b)}, y^{(b)})$ of the training set (sample $n$ rows with replacement), fit a base learner $\hat f_b$ on each, and average:
+
+$$
+\hat f_{\text{bag}}(x) = \frac{1}{B} \sum_{b=1}^B \hat f_b(x) \qquad \text{(regression)}
+$$
+
+or majority-vote the classifiers. If the base learners were independent with variance $\sigma^2$, the ensemble would have variance $\sigma^2 / B$. In reality the trees are correlated — they all see similar data — so the achievable variance is $\rho \sigma^2 + (1 - \rho) \sigma^2 / B$, where $\rho$ is the between-tree correlation. The second term vanishes as $B \to \infty$; the first does not. **Reducing $\rho$** is the whole game.
+
+**Random forests** (Breiman 2001) add a second randomisation: at each split, consider only a random subset of $m < p$ features. Typical defaults: $m = \sqrt{p}$ for classification, $m = p/3$ for regression. This forces different trees to pick different splits near the root, decorrelating them and lowering $\rho$. Bias is unchanged — each tree is still an unbiased-ish deep learner — but variance drops meaningfully.
 
 ```python
-from sklearn.ensemble import RandomForestClassifier
-RandomForestClassifier(n_estimators=300, max_features="sqrt", n_jobs=-1).fit(X_train, y_train)
+# Treating this as: library-style example code. Rigor calibrated accordingly.
+import numpy as np
+from sklearn.datasets import fetch_california_housing
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.model_selection import cross_val_score
+
+X, y = fetch_california_housing(return_X_y=True)
+
+rf = RandomForestRegressor(
+    n_estimators=500,        # more trees = lower variance, diminishing returns past a few hundred
+    max_features="sqrt",     # feature subsampling at each split
+    min_samples_leaf=2,      # mild regularisation
+    n_jobs=-1,
+    random_state=0,
+)
+scores = cross_val_score(rf, X, y, cv=5, scoring="neg_root_mean_squared_error", n_jobs=-1)
+print(f"RF RMSE: {-scores.mean():.3f} ± {scores.std():.3f}")
 ```
 
-Parameters that actually matter: `n_estimators` (more is better, slower), `max_depth` (limit to combat overfitting on noisy data), `max_features`.
+**The three parameters that actually matter.**
 
-## Gradient boosting
+- `n_estimators`: more is strictly better for generalisation (up to compute cost). Variance of the ensemble monotonically decreases. Past a few hundred trees, improvements are noise.
+- `max_features`: controls between-tree correlation. Lower → more decorrelation, higher variance per tree, often better ensemble performance on noisy data. The sqrt / third defaults are good starting points, not final answers.
+- `min_samples_leaf` and `max_depth`: regularise individual trees. Random forests with fully grown trees (depth unconstrained) usually work fine; tighten these only if overfitting signal persists at validation.
 
-Instead of averaging *independent* trees, fit trees *sequentially*, each one predicting the residuals of the ensemble so far. Modern implementations (XGBoost, LightGBM, CatBoost) add histogram binning, regularisation, and clever loss formulations.
+**Out-of-bag estimation.** Each bootstrap sample excludes roughly $1/e \approx 37\%$ of the training rows. The excluded rows for tree $b$ form its out-of-bag (OOB) set. Averaging predictions over the trees that *didn't* see a given row gives an almost-free held-out estimate of generalisation. Scikit-learn exposes it via `oob_score=True`. Treat OOB as a diagnostic, not a replacement for proper CV — see [Lecture 4](04-evaluation.qmd).
+
+**What bagging does not do.** Bagging reduces variance, not bias. If a single deep tree is systematically off on your problem (misspecified feature engineering, wrong target transformation, strong linear structure that trees handle clumsily), the forest is off too. For that, you need boosting.
+
+## Boosting — sequential bias reduction
+
+Boosting flips the ensemble logic. Instead of fitting $B$ independent learners and averaging, fit them **sequentially**, each one correcting the errors of the current ensemble.
+
+**AdaBoost** (Freund & Schapire 1997) — the historical starting point for classification with labels $y_i \in \{-1, +1\}$. Maintain weights $w_i$ over training examples. At step $b$:
+
+1. Fit a weak classifier $h_b$ minimising weighted error $\varepsilon_b = \sum_i w_i \mathbb{1}[h_b(x_i) \ne y_i]$.
+2. Compute $\alpha_b = \tfrac{1}{2} \log\!\big((1 - \varepsilon_b)/\varepsilon_b\big)$.
+3. Re-weight: $w_i \gets w_i \exp(-\alpha_b y_i h_b(x_i))$, then renormalise.
+
+The final classifier is $\mathrm{sign}\!\big(\sum_b \alpha_b h_b(x)\big)$. Misclassified points gain weight; the next learner focuses on them. Friedman, Hastie & Tibshirani (2000) showed AdaBoost is a stagewise additive model minimising exponential loss — which generalised to **gradient boosting** (Friedman 2001).
+
+**Gradient boosting.** Given a differentiable loss $L(y, \hat y)$ (squared error for regression; log-loss for classification), the ensemble prediction is updated by
+
+$$
+\hat F_{b}(x) = \hat F_{b-1}(x) + \nu \cdot h_b(x),
+$$
+
+where $h_b$ is a regression tree fit to the **pseudo-residuals**
+
+$$
+r_i^{(b)} = -\left[\frac{\partial L(y_i, \hat F(x_i))}{\partial \hat F(x_i)}\right]_{\hat F = \hat F_{b-1}}.
+$$
+
+For squared loss, $r_i^{(b)} = y_i - \hat F_{b-1}(x_i)$ — ordinary residuals. For log-loss, the pseudo-residual is $y_i - p_i^{(b-1)}$, the gap between the label and the current predicted probability. The learning rate $\nu \in (0, 1]$ (also called *shrinkage*) scales each step. Small $\nu$ means more trees are needed but generalisation improves — this is the single most important regularisation knob in boosting.
+
+**Modern implementations.** Three libraries dominate production tabular ML. All three implement second-order gradient boosting (use both gradient and Hessian in the leaf-value computation) with histogram binning, column and row subsampling, L1/L2 regularisation on leaf weights, and native categorical handling to varying degrees.
+
+- **XGBoost** (Chen & Guestrin 2016, arXiv:1603.02754). The original second-order histogram implementation. Strong default regularisation and sparsity-aware split finding — handles missing values natively by learning a default direction at each split.
+- **LightGBM** (Ke et al. 2017, NeurIPS). Leaf-wise (best-first) tree growth rather than depth-wise; often faster to train and better on large datasets. Exclusive feature bundling for sparse categoricals; gradient-based one-side sampling.
+- **CatBoost** (Prokhorenkova et al. 2018, NeurIPS). Ordered boosting and ordered target statistics mitigate target leakage from encoded categoricals — if your dataset is heavily categorical, this is often the right default.
+
+**Scikit-learn's native implementation.** `HistGradientBoostingRegressor` and `HistGradientBoostingClassifier` are a histogram-based gradient boosting implementation that is competitive with LightGBM on small-to-medium problems and avoids the extra dependency. It's where you should start if you don't already have a boosting stack installed.
 
 ```python
-import lightgbm as lgb
-lgb.LGBMClassifier(n_estimators=500, learning_rate=0.05, num_leaves=31).fit(X_train, y_train)
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.model_selection import train_test_split
+
+X_tr, X_val, y_tr, y_val = train_test_split(X, y, test_size=0.2, random_state=0)
+
+gbm = HistGradientBoostingRegressor(
+    max_iter=1000,             # upper bound on trees — early stopping will cut this short
+    learning_rate=0.05,        # the single most important hyperparameter
+    max_leaf_nodes=31,
+    min_samples_leaf=20,
+    l2_regularization=1.0,
+    early_stopping=True,       # withhold 10% for validation
+    validation_fraction=0.1,
+    n_iter_no_change=20,
+    random_state=0,
+)
+gbm.fit(X_tr, y_tr)
+print(f"Stopped at iter {gbm.n_iter_}. Val score: {gbm.score(X_val, y_val):.3f}")
 ```
+
+For the XGBoost equivalent:
+
+```python
+import xgboost as xgb
+
+bst = xgb.XGBRegressor(
+    n_estimators=2000,
+    learning_rate=0.05,
+    max_depth=6,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    reg_lambda=1.0,
+    tree_method="hist",
+    early_stopping_rounds=50,
+    eval_metric="rmse",
+    random_state=0,
+)
+bst.fit(X_tr, y_tr, eval_set=[(X_val, y_val)], verbose=False)
+print(f"Best iteration: {bst.best_iteration}")
+```
+
+## Bagging vs boosting — trade-offs
+
+| Axis | Random forest | Gradient boosting |
+|---|---|---|
+| Error reduced | Variance | Bias |
+| Trees fit | Independent, parallel | Sequential, each conditioned on the last |
+| Overfitting risk | Low — more trees never hurts | High — more trees past the optimum hurts |
+| Hyperparameter sensitivity | Mild (defaults usually fine) | Severe (learning rate, depth, n_estimators interact) |
+| Training parallelism | Trivial (across trees) | Only within a tree (across features / rows in histogram building) |
+| Handles noisy labels | Gracefully | Poorly — later trees fit the noise |
+| Needs early stopping? | No | Yes, always |
+
+**A rule of thumb I've found holds up.** If the dataset is small ($n < 10^4$), noisy, or you don't have time to tune, use a random forest with defaults. If the dataset is larger, the signal-to-noise ratio is reasonable, and you can afford a validation set for early stopping and a modest hyperparameter search, use gradient boosting — it will usually give you a few more points of accuracy or a few percent less RMSE.
+
+**Why gradient-boosted trees dominate Kaggle tabular leaderboards.** Tabular data has two properties that trees handle beautifully: features interact in complex, non-linear, non-monotone ways, and signal is unevenly distributed across feature space (some subspaces are easy, some are hard). A boosted ensemble puts capacity exactly where the current model is wrong — the next tree is literally fit to the gradient of the loss at the current prediction — and every modern implementation has three to five years of micro-optimisation on top. Deep networks on tabular data without strong structural priors (e.g. no natural grid, no sequence) usually tie or lose to boosted trees at competition level; the Grinsztajn-Oyallon-Varoquaux benchmark (NeurIPS 2022, "Why do tree-based models still outperform deep learning on tabular data?") makes the empirical case precisely.
+
+## Diagnostics — what to check when a tree ensemble underperforms
+
+- **Underfitting (train and val both bad).** Increase `max_depth`, decrease `min_samples_leaf`, increase `n_estimators` (for boosting also increase `learning_rate` slightly). If raising capacity doesn't close the gap to a reasonable baseline, the features are the problem, not the model.
+- **Overfitting (train near-perfect, val poor).** For forests: this is rare — check for target leakage first (see [Lecture 5](05-pitfalls.qmd)). For boosting: lower `learning_rate`, enable `early_stopping`, add L2 regularisation, increase `min_samples_leaf`, subsample rows and columns.
+- **Boosting learning curve has a clear minimum then rises.** Early stopping saved you. If you see the curve dropping and then rising sharply, your `learning_rate` is too high; halve it and double `n_estimators`.
+- **Random forest OOB score much better than CV score.** Group leakage suspect — some grouping structure in the data is being broken by the bootstrap but preserved by your CV splitter. Audit with `GroupKFold`.
+- **Feature importance implausible.** Default impurity-based importance is biased toward high-cardinality features. Use `sklearn.inspection.permutation_importance` on a held-out set, or SHAP values (`shap.TreeExplainer`). The permutation version is slower but far more trustworthy.
+- **Predicted probabilities poorly calibrated.** Tree ensembles — especially random forests with deep trees — produce overconfident probabilities. Fit a calibrator post-hoc (`sklearn.calibration.CalibratedClassifierCV`, Platt or isotonic); see [Lecture 4](04-evaluation.qmd).
 
 ## When to prefer which
 
 | Problem | First choice |
 |---|---|
-| Tabular, interpretability matters | Logistic regression + careful feature engineering |
-| Tabular, prediction-quality dominates | LightGBM or XGBoost |
-| Tabular, small data, don't want to tune | Random forest |
-| Images / text / audio | Not a tree — deep learning |
+| Tabular, interpretability matters more than last 2% of accuracy | Logistic regression + explicit feature engineering |
+| Tabular, prediction quality dominates, you have time to tune | LightGBM, XGBoost, or HistGradientBoosting + careful CV |
+| Tabular, small or noisy data, limited tuning budget | Random forest with defaults |
+| Heavy categorical features, little numeric | CatBoost |
+| Images, text, audio, graphs, time series with structure | Not a tree — see the course's AI track |
+
+## References
+
+- Hastie, Tibshirani & Friedman. *The Elements of Statistical Learning*, 2nd ed. Springer, 2009. Chs. 9–10 and 15 cover trees, boosting, and random forests end-to-end. Free PDF: <https://hastie.su.domains/ElemStatLearn/>.
+- James, Witten, Hastie & Tibshirani. *An Introduction to Statistical Learning*. Springer. The gentler companion to ESL; the 2021 second edition has a Python companion (ISLP). Free: <https://www.statlearning.com/>.
+- Breiman, L. "Random Forests." *Machine Learning*, 45:5–32, 2001. The canonical reference.
+- Freund, Y. & Schapire, R. "A decision-theoretic generalization of on-line learning and an application to boosting." *Journal of Computer and System Sciences*, 55(1):119–139, 1997. AdaBoost.
+- Friedman, J. "Greedy function approximation: a gradient boosting machine." *Annals of Statistics*, 29(5):1189–1232, 2001.
+- Chen, T. & Guestrin, C. "XGBoost: A scalable tree boosting system." *KDD 2016*, arXiv:1603.02754.
+- Ke, G. et al. "LightGBM: A highly efficient gradient boosting decision tree." *NeurIPS 2017*.
+- Prokhorenkova, L. et al. "CatBoost: unbiased boosting with categorical features." *NeurIPS 2018*, arXiv:1706.09516.
+- Grinsztajn, L., Oyallon, E. & Varoquaux, G. "Why do tree-based models still outperform deep learning on tabular data?" *NeurIPS 2022 Datasets and Benchmarks*, arXiv:2207.08815.
+- scikit-learn documentation. Random forests: <https://scikit-learn.org/stable/modules/ensemble.html#forest>. Gradient boosting: <https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting>.
 
 ## Next
 
-→ [Lecture 4 · Honest evaluation](04-evaluation.qmd)
+→ [Lecture 4 · Honest evaluation](04-evaluation.qmd) — cross-validation, the right metric for the problem, calibration, and confidence intervals on model performance.

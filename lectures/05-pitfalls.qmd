@@ -1,45 +1,288 @@
 ---
 title: "5 · Pitfalls"
 subtitle: "The silent killers of ML projects"
+description: "The failure modes that kill real ML projects — data leakage in its five forms, class imbalance, distribution shift, leaderboard overfitting, spurious correlations, and fairness pitfalls — each with the diagnostic that catches it and the fix."
 ---
 
-::: {.callout-warning}
-### Status
-Draft outline — case studies to follow.
-:::
+## What you'll get from this lecture
 
-## Data leakage
+By the end of this page you'll be able to:
 
-**The symptom**: your cross-validation score is suspiciously high. **The cause**: information from the test set has leaked into training.
+- Name the five main forms of data leakage, state the diagnostic for each, and know the fix.
+- Explain why 99% accuracy on a 99:1 imbalance is uninformative, and pick the right metric and sampling strategy instead.
+- Distinguish covariate shift from concept drift from label shift, and run the right test for each.
+- Recognise when a model has learned a spurious shortcut and know how to probe it.
+- Understand the basic fairness trade-off between demographic parity and equalised odds, and why no model can satisfy both simultaneously except in degenerate cases.
 
-Common sources:
+Everything in this lecture is downstream of one principle: your validation score is only as honest as the strongest guarantee you can make that the model has not already seen — directly or indirectly — the information you are testing it on.
 
-- **Target leakage**: a feature that is, or trivially derives from, the target. E.g., including `insurance_claim_approved` as a feature when predicting `claim_filed` — the second implies the first.
-- **Feature-engineering leakage**: fitting `StandardScaler` on the full dataset *before* splitting. The scaler has seen the test set. Fit *inside* the pipeline, inside the CV fold.
-- **Time leakage**: random-shuffling time-series data. Future info in training.
-- **Group leakage**: the same patient's visits in both train and test. The model memorises the patient, not the disease.
+## Data leakage — five forms
 
-::: {.callout-tip}
-### Rule of thumb
-If your pipeline includes **anything** that touches the full dataset before the split, suspect leakage.
-:::
+Leakage is the catastrophic failure mode of applied ML. The symptom is always the same: cross-validation score is suspiciously good; deployment score is bad or worse. The cause is almost always one of these five.
 
-## Selection bias in evaluation
+### 1. Pre-processing leakage
 
-You tried 50 models on the same held-out set and picked the best one. That best score is biased upward — multiple testing. Use a separate validation set for model selection, a held-out test set for the final number.
+**What it is.** Fitting a pre-processing step on the full dataset before splitting into train and validation. The scaler, imputer, or encoder has seen validation statistics.
 
-## Overfitting via hyperparameter search
+**Diagnostic.** Audit every call to `.fit()` or `.fit_transform()` in your pipeline. If any of them operates on data that includes both train and validation rows, you have leakage. A subtle case: fitting `StandardScaler` on the training rows is fine; fitting it on the training rows after an oversampler has already duplicated some rows affects the mean and variance estimates in a leaky way if the oversampler ran on the full dataset.
 
-Grid search on `max_depth × learning_rate × n_estimators × subsample × ...` can overfit the CV set itself. Mitigations: nested CV, hold out a final test set the search never touches, use random search with a budget.
+**Fix.** Wrap every pre-processing step in a scikit-learn `Pipeline` so it is re-fit inside each CV fold. Use `ColumnTransformer` for heterogeneous columns.
+
+```python
+# Treating this as: library-style example code. Rigor calibrated accordingly.
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.impute import SimpleImputer
+from sklearn.ensemble import GradientBoostingClassifier
+
+numeric_cols = ["age", "income", "credit_score"]
+categorical_cols = ["region", "product_type"]
+
+preproc = ColumnTransformer([
+    ("num", Pipeline([
+        ("impute", SimpleImputer(strategy="median")),
+        ("scale", StandardScaler()),
+    ]), numeric_cols),
+    ("cat", OneHotEncoder(handle_unknown="ignore"), categorical_cols),
+])
+
+pipe = Pipeline([("preproc", preproc), ("clf", GradientBoostingClassifier())])
+# Now cross_val_score(pipe, ...) refits preproc per fold — no leakage.
+```
+
+### 2. Target leakage
+
+**What it is.** A feature that is the target, or that is derived from the target, or that is only knowable once the outcome has occurred. The classic example: including `claim_approved_date` as a feature when predicting `claim_filed` — the date is `NaN` for unfiled claims.
+
+**Diagnostic.** For each feature, ask three questions. (a) *Would this feature be available at the time I need to make the prediction?* (b) *Is this feature computable from the target directly?* (c) *Is this feature's presence or absence a signal about the target?* Single-feature AUC near 1.0 is a near-certain target-leakage signature — no real feature is that predictive.
+
+```python
+from sklearn.metrics import roc_auc_score
+from sklearn.linear_model import LogisticRegression
+
+# One-variable sanity: fit on each feature alone, flag the ones that solve the task.
+suspicious = []
+for col in X.columns:
+    model = LogisticRegression(max_iter=1000)
+    model.fit(X[[col]].fillna(X[col].median()), y)
+    auc = roc_auc_score(y, model.predict_proba(X[[col]].fillna(X[col].median()))[:, 1])
+    if auc > 0.95:
+        suspicious.append((col, auc))
+print("Suspiciously predictive single features:", suspicious)
+```
+
+**Fix.** Drop the offending feature. If the leaky information is genuinely available at prediction time and you want to use it, redefine the prediction task so it's a legitimate use of that information.
+
+### 3. Temporal leakage
+
+**What it is.** Random splitting of time-indexed data, so training rows from the future are used to predict validation rows from the past.
+
+**Diagnostic.** If there is any time column, inspect the min/max timestamp in each fold. For a random k-fold split, they overlap massively. For a correct time split, each fold's validation rows have timestamps strictly after that fold's training rows.
+
+```python
+from sklearn.model_selection import TimeSeriesSplit
+
+tss = TimeSeriesSplit(n_splits=5)
+for i, (tr, va) in enumerate(tss.split(X)):
+    print(f"Fold {i}: train max={timestamps[tr].max()}, val min={timestamps[va].min()}")
+```
+
+A second subtlety: features computed as moving averages or lagged aggregates can straddle the fold boundary. If feature $x_t$ uses $y_{t-1}, \ldots, y_{t-k}$, there must be a gap of at least $k$ steps between the training and validation windows. Scikit-learn's `TimeSeriesSplit` exposes a `gap` argument for exactly this.
+
+**Fix.** `TimeSeriesSplit` with the right `gap`; and refit any time-sensitive feature engineering (rolling means, lagged encodings) inside the training window of each fold.
+
+### 4. Group leakage
+
+**What it is.** Multiple rows share a hidden identifier — patient, user, store, trip, conversation — and random splits put rows from the same group in both train and validation. The model learns the group identifier, not the underlying pattern.
+
+**Diagnostic.** For any column that could be an identifier (`patient_id`, `user_id`, `device_id`), count the number of rows per unique value. If some values appear in many rows, that column is probably a group. Check whether `GroupKFold` with that column gives a materially worse CV score than plain `KFold`. If it does, you had leakage.
+
+```python
+from sklearn.model_selection import KFold, GroupKFold, cross_val_score
+
+kf_scores = cross_val_score(pipe, X, y, cv=KFold(5, shuffle=True, random_state=0))
+gkf_scores = cross_val_score(pipe, X, y, cv=GroupKFold(5), groups=patient_id)
+print(f"IID k-fold: {kf_scores.mean():.3f}")
+print(f"GroupKFold: {gkf_scores.mean():.3f}")
+# A big drop between these is diagnostic of group leakage under the IID split.
+```
+
+**Fix.** `GroupKFold` (or `StratifiedGroupKFold` when you also need class balance) on the correct grouping column.
+
+### 5. Duplicate rows
+
+**What it is.** The same (or near-identical) row appearing in both train and validation. The duplicates may come from the data pipeline (two joins producing the same row), from augmentation applied before splitting, or from natural near-duplicates in text/image datasets (the LAION near-dup analyses document how pervasive this is).
+
+**Diagnostic.** Deduplicate exactly, then on hashed fingerprints, then on nearest-neighbour distance for continuous features. Count the duplicates and inspect which rows were duplicated; often the duplication reveals a bug in upstream processing.
+
+```python
+import pandas as pd
+
+n_before = len(df)
+df = df.drop_duplicates()
+n_after = len(df)
+print(f"Dropped {n_before - n_after} exact duplicates")
+
+# For near-duplicates on numeric features, hash on rounded values first
+df["_fp"] = pd.util.hash_pandas_object(df[numeric_cols].round(3))
+near_dup = df.groupby("_fp").filter(lambda g: len(g) > 1)
+```
+
+**Fix.** Deduplicate before splitting. If duplicates are legitimate (repeated purchases of the same item by different users), keep them but make sure your splitter understands they are different units.
+
+### The pipeline leakage audit
+
+Once your pipeline is non-trivial, run this short checklist before trusting any number:
+
+1. Is every `.fit()` call on training-fold data only?
+2. For each feature, could it have been computed at the moment the target was unknown?
+3. For time-series data: does every training timestamp precede every validation timestamp for that fold?
+4. Are there any hidden group identifiers that random folds would scatter across train and validation?
+5. Have you deduplicated?
+
+A pipeline that passes all five is not guaranteed leak-free — but almost every leakage bug I have seen in practice is one of those five.
+
+## Class imbalance
+
+**The problem.** Real-world positive rates are often small. Fraud is < 1%. Rare disease is < 0.1%. Clickthrough is 1–5%. On a 99:1 split, a classifier that predicts "no fraud" for every row achieves 99% accuracy. That number is useless — it does not distinguish a trained model from a constant one.
+
+**What to use instead.**
+
+- Report **precision, recall, $F_1$ for the minority class**, not just averaged across classes. Scikit-learn's `classification_report` gives you per-class numbers; look at them.
+- Report **AUC-PR** alongside or instead of AUC-ROC. On imbalanced problems, AUC-ROC can be close to 1 even for a classifier with abysmal precision at usable recall, because the false-positive rate stays low simply from the volume of easy negatives.
+- Report the **confusion matrix** at the operating threshold you would actually deploy.
+
+```python
+from sklearn.metrics import (
+    classification_report,
+    confusion_matrix,
+    average_precision_score,
+)
+
+y_pred = model.predict(X_val)
+y_score = model.predict_proba(X_val)[:, 1]
+
+print(confusion_matrix(y_val, y_pred))
+print(classification_report(y_val, y_pred, digits=3))
+print(f"AUC-PR: {average_precision_score(y_val, y_score):.3f}")
+```
+
+**Fixes.**
+
+- **Cost-sensitive loss.** Weight the minority class higher in the loss. Scikit-learn's `class_weight="balanced"` (or an explicit dictionary) adjusts the per-row loss inversely to class frequency. Most of the classifier zoo supports it — logistic regression, random forest, SVM, HistGradientBoosting. This is typically the first thing to try.
+- **Threshold adjustment.** The default 0.5 threshold is an argmax over equal costs. If your costs are unequal — a missed fraud is 10x worse than a false alert — pick the threshold on validation data that minimises actual cost. The ROC curve plus cost ratio gives you the right cut point.
+- **Resampling.** Oversample the minority (random oversampling, `SMOTE` for synthetic interpolations) or undersample the majority. **Always inside the CV fold**, never on the full dataset; `imbalanced-learn`'s `imblearn.pipeline.Pipeline` is designed for this. Resampling is often a lateral move — it changes the base rate the model sees without adding information. Try class weighting first.
+- **Anomaly-detection framing.** When positives are extremely rare (< 0.1%) and heterogeneous, treating positives as outliers from a model of the negative distribution (one-class SVM, isolation forest, autoencoder reconstruction error) can beat supervised classification.
 
 ## Distribution shift
 
-The deployed model sees a different distribution than the training data (seasonal, demographic, adversarial). Symptoms are gradual accuracy decay. Detection: monitor feature distributions and prediction confidence in production — see [MLOps](https://airina-labs.github.io/mlops/) for how.
+The training distribution and the deployment distribution are not the same. This is the rule, not the exception. Three canonical forms:
 
-## Confounders and causality
+**Covariate shift.** $p_{\text{train}}(x) \ne p_{\text{deploy}}(x)$ but $p(y \mid x)$ is unchanged. The world's feature distribution moved, but the underlying relationship is stable. Example: a credit model trained on 2019 income distributions deployed in 2022.
 
-Correlation ≠ causation. A predictor that boosts cross-validation performance can be a confounder (e.g., hospital ID in a diagnosis model — it picks up *which* hospital, not *what* condition). If you plan to intervene on the predictions, you need a causal story, not a correlation.
+**Concept drift.** $p(y \mid x)$ changes. The relationship itself evolved. Example: a spam classifier where adversaries adapt phrasing to evade the model.
+
+**Label shift.** $p_{\text{train}}(y) \ne p_{\text{deploy}}(y)$ but $p(x \mid y)$ is unchanged. The prevalence changed. Example: a diagnostic model trained on hospitalised patients deployed in primary care.
+
+**Detection.**
+
+- For **covariate shift**: run a two-sample test on each feature between training and recent production samples. Kolmogorov-Smirnov for continuous features, chi-square for categorical. Correct for multiple comparisons. Monitor these continually in production.
+- For **concept drift**: you need labels. Monitor loss on a stream of recently-labelled production data. If it drifts up while feature distributions look stable, that is concept drift.
+- For **label shift**: monitor the predicted-positive rate over time, compared to a held-out measurement of the true positive rate when you can get it.
+
+```python
+from scipy.stats import ks_2samp
+
+for col in X.columns:
+    stat, p = ks_2samp(X_train[col].dropna(), X_production[col].dropna())
+    if p < 0.001:
+        print(f"Feature '{col}' shifted: KS={stat:.3f}, p={p:.2e}")
+```
+
+**Response.** Retrain on recent data. Weight training examples by $w(x) = p_{\text{deploy}}(x) / p_{\text{train}}(x)$ (importance reweighting; estimate the ratio with a classifier that distinguishes recent from training data). For concept drift, periodic retraining on a sliding window is the simplest viable approach; more sophisticated approaches (online learning, change-point detection) are warranted only when the drift rate justifies the complexity.
+
+See *MLOps* resources for monitoring infrastructure once you have detection working.
+
+## Overfitting to the leaderboard
+
+**The problem.** Hyperparameter search, feature selection, model selection — any iterated process that uses the same validation set to pick the best configuration — produces a reported number that is optimistically biased. With 100 configurations tested on a CV set with per-fold noise of 1%, the best-looking configuration is systematically better than average by roughly 2% on that set and roughly 0% on fresh data. This is the multiple-testing problem in disguise.
+
+**Dwork et al. (2015, "The reusable holdout")** formalises the information-theoretic bound on how many times you can re-use a validation set before the reported score diverges from the true score. The number is smaller than people assume.
+
+**Fix.**
+
+- **Nested CV** for honest reporting (see [Lecture 4](04-evaluation.qmd)).
+- **Held-out test set that is touched once.** The purpose is to produce one honest number; using it iteratively defeats the purpose.
+- **Pre-register hyperparameters** when stakes are high (clinical trials, regulated settings). Decide the search space and selection rule before seeing the data.
+- **Random search or Bayesian optimisation with a budget.** Fewer configurations tested, less selection bias.
+- **Honest confidence intervals.** If your 5-fold CV mean is 0.85 and the std is 0.03, your 95% interval is roughly 0.85 ± 0.04. A 0.001 "win" on the leaderboard is noise.
+
+## Spurious correlations — the shortcut problem
+
+**The problem.** The model achieves high accuracy by exploiting a feature that correlates with the target in training but doesn't *cause* the target and won't be stable at deployment. The image classifier that identifies "horse" from the copyright watermark in the Pascal VOC corner (Lapuschkin et al. 2019); the pneumonia detector that reads the hospital's X-ray machine metadata rather than the lung image (Zech et al. 2018); the "Clever Hans" phenomenon generally.
+
+**Diagnostic.**
+
+- **Permutation importance** (`sklearn.inspection.permutation_importance`) on a held-out set. Rank features by how much performance drops when each is shuffled. A feature that contributes much more than domain knowledge suggests warrants investigation.
+- **SHAP values** (`shap.TreeExplainer` for tree ensembles; `shap.LinearExplainer` for linear models). Plot the local attributions for a few confident predictions. If the model is relying on features that shouldn't matter, this usually shows up.
+- **Deliberate distribution-shift tests.** Construct an evaluation set where the spurious correlation is broken — different hospital, different time period, different demographic subset — and test there. If performance collapses, the model was relying on the spurious feature.
+- **Group-wise performance breakdown.** If accuracy on subgroup A is 95% and on subgroup B is 60%, the model is probably exploiting a feature that distinguishes A from B rather than modelling the task.
+
+```python
+from sklearn.inspection import permutation_importance
+
+r = permutation_importance(
+    model, X_val, y_val,
+    n_repeats=30, random_state=0, n_jobs=-1,
+)
+# r.importances_mean, r.importances_std — rank features by the drop in score when shuffled.
+```
+
+**Fix.** The honest fix is to rebuild the features so the shortcut is not available, or to collect training data that breaks the spurious correlation. The dishonest fix — adding a regulariser that penalises reliance on the suspect feature — sometimes works but should be viewed as a stopgap. Geirhos et al. (2020, "Shortcut learning in deep neural networks") is the canonical survey of the problem.
+
+## Fairness pitfalls
+
+A brief treatment — the full topic is a course of its own. The key points a practitioner should know:
+
+**A model can be discriminatory even without a protected attribute as a feature.** Proxy variables — zip code, name, purchase history, device type — can encode race, gender, or age with high fidelity. Removing the protected attribute does not remove the bias; it hides it.
+
+**Fairness criteria are mutually incompatible in general.** The three most-discussed notions:
+
+- **Demographic parity**: $\Pr(\hat Y = 1 \mid A = 0) = \Pr(\hat Y = 1 \mid A = 1)$, where $A$ is the protected attribute. Equal selection rates.
+- **Equalised odds**: $\Pr(\hat Y = 1 \mid Y = y, A = 0) = \Pr(\hat Y = 1 \mid Y = y, A = 1)$ for both $y = 0$ and $y = 1$. Equal true-positive and false-positive rates across groups.
+- **Calibration within groups**: $\Pr(Y = 1 \mid \hat p, A = 0) = \Pr(Y = 1 \mid \hat p, A = 1) = \hat p$. The predicted probability means the same thing in each group.
+
+**Chouldechova (2017)** and **Kleinberg, Mullainathan & Raghavan (2017)** proved that except in the degenerate case where the base rates are equal across groups or the classifier is perfect, you cannot simultaneously achieve equalised odds and calibration within groups. Picking a fairness criterion is a policy choice; a model cannot satisfy all reasonable definitions at once.
+
+**Practical implications.**
+
+- Decide the fairness criterion with the stakeholders *before* model training, not after. Different criteria imply different policy stances.
+- Measure performance per protected subgroup, not just in aggregate. A model with 90% accuracy overall can be 95% in group A and 60% in group B.
+- Audit features for proxy relationships with protected attributes. If a feature's single-variable correlation with race or gender is high, its use needs justification.
+- Document the trade-offs explicitly. The Barocas-Hardt-Narayanan textbook (*Fairness and Machine Learning*, 2019, free at <https://fairmlbook.org/>) is the practitioner reference.
+
+## A closing note
+
+Everything in this lecture reduces to one discipline: before trusting a number, enumerate the ways it could be wrong, and run the diagnostic that catches each one. The cost of this discipline is a few hours per project. The cost of skipping it is deploying a model that works on the dashboard and fails in the world — which, in most organisations, is also the cost of losing trust in ML as a function.
+
+## References
+
+- Hastie, Tibshirani & Friedman. *The Elements of Statistical Learning*, 2nd ed. Springer, 2009. Free PDF: <https://hastie.su.domains/ElemStatLearn/>.
+- James, Witten, Hastie, Tibshirani. *An Introduction to Statistical Learning*. Free: <https://www.statlearning.com/>.
+- Molnar, C. *Interpretable Machine Learning*, 2nd ed., 2022. Free: <https://christophm.github.io/interpretable-ml-book/>. Chapters on permutation importance, SHAP, and partial dependence are the practitioner reference.
+- Kaufman, S., Rosset, S., Perlich, C. "Leakage in data mining: Formulation, detection, and avoidance." *KDD 2011* / *ACM TKDD* 6(4), 2012. The canonical paper on leakage.
+- Dwork, C., Feldman, V., Hardt, M., Pitassi, T., Reingold, O., Roth, A. "The reusable holdout: Preserving validity in adaptive data analysis." *Science*, 349(6248):636–638, 2015.
+- Cawley, G. C. & Talbot, N. L. C. "On over-fitting in model selection and subsequent selection bias in performance evaluation." *JMLR* 11:2079–2107, 2010.
+- Lapuschkin, S. et al. "Unmasking Clever Hans predictors and assessing what machines really learn." *Nature Communications*, 10:1096, 2019.
+- Zech, J. R. et al. "Variable generalization performance of a deep learning model to detect pneumonia in chest radiographs: A cross-sectional study." *PLOS Medicine*, 15(11):e1002683, 2018.
+- Geirhos, R. et al. "Shortcut learning in deep neural networks." *Nature Machine Intelligence*, 2:665–673, 2020.
+- Chouldechova, A. "Fair prediction with disparate impact: A study of bias in recidivism prediction instruments." *Big Data*, 5(2):153–163, 2017.
+- Kleinberg, J., Mullainathan, S., Raghavan, M. "Inherent trade-offs in the fair determination of risk scores." *ITCS 2017*, arXiv:1609.05807.
+- Barocas, S., Hardt, M., Narayanan, A. *Fairness and Machine Learning*. 2019. Free: <https://fairmlbook.org/>.
+- Saito, T. & Rehmsmeier, M. "The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets." *PLOS ONE*, 10(3):e0118432, 2015.
+- scikit-learn documentation. Pipelines: <https://scikit-learn.org/stable/modules/compose.html>. Inspection: <https://scikit-learn.org/stable/modules/permutation_importance.html>. Imbalanced data: <https://scikit-learn.org/stable/modules/classes.html#module-sklearn.utils.class_weight>.
 
 ## Next
 
-Return to [course home](../index.qmd) · or try [Lab 1 · First classifier](../labs/01-first-classifier.qmd)
+Return to the [course home](../index.qmd), or work through [Lab 1 · First classifier](../labs/01-first-classifier.qmd) to see the full discipline applied end-to-end on a real dataset.

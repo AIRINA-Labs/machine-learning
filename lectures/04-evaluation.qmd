@@ -1,52 +1,245 @@
 ---
 title: "4 · Honest evaluation"
 subtitle: "Cross-validation, the right metric, calibration, confidence"
+description: "How to produce a model performance number that generalises: cross-validation strategies for the structure in your data, metrics that match the decision cost, calibration diagnostics, and nested CV for honest hyperparameter selection."
 ---
 
-::: {.callout-warning}
-### Status
-Draft outline — full content to follow.
-:::
+## What you'll get from this lecture
+
+By the end of this page you'll be able to:
+
+- Pick the right cross-validation splitter for the structure in your data (IID rows, grouped rows, time-ordered rows).
+- Choose a metric that reflects the decision cost of your problem, and explain why accuracy on imbalanced data is uninformative.
+- Diagnose whether a classifier's predicted probabilities mean what they say, and recalibrate if not.
+- Run a nested cross-validation so your reported performance isn't optimistically biased by hyperparameter tuning on the same fold.
 
 ## The one rule
 
-**Any number you report should be computed on data the model has never seen** — not during fitting, not during hyperparameter selection. Everything else is a variation on how you arrange your data to make that true.
+**Any number you report should be computed on data the model has never seen** — not during fitting, not during feature engineering, not during hyperparameter selection, not during threshold tuning. Everything that follows is a rearrangement of your data designed to make that true.
 
-## Cross-validation done right
+The failure mode this guards against is subtle: information from the "held-out" set leaks into training through pre-processing, feature engineering, or repeated evaluation. The reported number looks good; the deployment number is worse. Every pipeline decision in this lecture is motivated by preventing some version of that leak.
 
-- **k-fold CV** for most tabular problems (k=5 is the usual default).
-- **Stratified k-fold** for classification — preserves class ratios in each fold.
-- **GroupKFold** if your rows have natural groupings (patients, users, transactions by customer) — otherwise you leak.
-- **TimeSeriesSplit** if order matters — never shuffle time series.
+## Train / validation / test — what each set is for
+
+Three disjoint partitions, three different jobs:
+
+- **Training set.** The optimiser sees it. Gradients, splits, and parameter updates are computed on it.
+- **Validation set.** You see it. Hyperparameters, feature selection, early-stopping decisions, threshold calibration, model-architecture choices — anything a human (or a grid-search loop) adjusts between fitting runs — is evaluated here.
+- **Test set.** Neither the model nor you see it, until the very end, once, for a single reported number.
+
+The reason the validation and test sets must be separate is that every time you evaluate on a set and *act on the result*, you leak information into whatever you decide next. If you pick the hyperparameters that maximise validation AUC, the chosen configuration is optimistically biased on that same set — validation AUC overstates true generalisation. Cross-validation collapses train and validation into a single reuse of the data; the test set remains sacred.
+
+## Cross-validation — picking the splitter
+
+**K-fold.** Partition the data into $k$ equal folds; for each fold, train on the other $k-1$, evaluate on the held-out fold, average. $k = 5$ or $k = 10$ is the usual default. The expected training-set size is $n(1 - 1/k)$, so the bias of each fold estimate is small. Variance comes from the fold-to-fold disagreement, which is what the $\pm \text{std}$ summary reports.
+
+**Stratified k-fold.** For classification, preserve the class proportions in each fold. Without stratification, random folds on a 95/5 split can easily produce a fold with no minority-class examples, which breaks metric computation and produces misleadingly variable estimates. Scikit-learn's `cross_val_score` uses stratified k-fold automatically for classifiers.
 
 ```python
-from sklearn.model_selection import cross_val_score, StratifiedKFold
-scores = cross_val_score(
-    model, X, y,
-    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
-    scoring="roc_auc"
-)
-print(f"{scores.mean():.3f} ± {scores.std():.3f}")
+import numpy as np
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.ensemble import RandomForestClassifier
+
+rf = RandomForestClassifier(n_estimators=300, random_state=0, n_jobs=-1)
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+scores = cross_val_score(rf, X, y, cv=cv, scoring="roc_auc", n_jobs=-1)
+print(f"AUC: {scores.mean():.3f} ± {scores.std():.3f}")
 ```
 
-## The metric matters
+**Group k-fold.** When rows share a hidden identifier — multiple visits per patient, multiple sessions per user, multiple timestamps per trip — random folds put the same group in both train and validation. The model learns to recognise the group (patient id, user id) rather than the underlying signal; CV score is wildly optimistic. `GroupKFold` guarantees that all rows from a given group are in a single fold.
 
-Picking the wrong metric is how 90% of real ML projects fail.
+```python
+from sklearn.model_selection import GroupKFold, cross_val_score
 
-| Problem | Default metric | Why |
-|---|---|---|
-| Balanced classification | Accuracy or ROC-AUC | Both reasonable |
-| **Imbalanced** classification | **Precision-Recall AUC** | ROC-AUC is deceptive on imbalance |
-| Regression, uniform error cost | RMSE | Symmetric penalties |
-| Regression, outlier-heavy | MAE | Robust to outliers |
-| Ranking | NDCG@k | Position matters |
+gkf = GroupKFold(n_splits=5)
+scores = cross_val_score(rf, X, y, groups=patient_id, cv=gkf, scoring="roc_auc")
+```
+
+If you don't know the grouping structure, ask: *Are there any columns in my data that identify a reusable unit — a person, a device, a store, a session?* If yes, that column is probably the group.
+
+**Time-series split.** If order matters — the model will be deployed to predict the future from the past — random folds are a lie. Future information leaks into training. `TimeSeriesSplit` produces nested expanding or sliding windows: fold 1 trains on $[0, t_1]$ and validates on $[t_1, t_2]$; fold 2 trains on $[0, t_2]$ and validates on $[t_2, t_3]$; and so on. The fold estimates are no longer identically distributed (later folds have more training data), but the splitter respects the arrow of time, which is the thing that matters.
+
+```python
+from sklearn.model_selection import TimeSeriesSplit
+
+tss = TimeSeriesSplit(n_splits=5, test_size=None, gap=0)
+# If features depend on recent windows (e.g. 7-day moving averages), set gap >= window length
+```
+
+**Leave-one-out.** $k = n$. Low bias (each fold trains on $n-1$ rows, almost identical to training on all $n$), high variance of the mean estimate (the fold predictions are strongly correlated), and expensive. Usable on very small datasets where even k-fold throws away too much training data; almost never the right choice on anything above a few hundred rows.
+
+## Doing cross-validation inside a pipeline — the leakage trap
+
+The most common pre-processing leak is scaling. Fitting `StandardScaler` on the full dataset before splitting lets the scaler see both train and validation statistics. The fix is to wrap pre-processing in a `Pipeline` so it is re-fit inside each fold:
+
+```python
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+
+pipe = Pipeline([
+    ("scaler", StandardScaler()),      # fit on train fold only
+    ("clf", LogisticRegression(max_iter=1000)),
+])
+scores = cross_val_score(pipe, X, y, cv=5, scoring="roc_auc")
+```
+
+The same rule applies to imputation, encoding, feature selection, PCA, and oversampling (`SMOTE` inside a fold, not before). Anything that touches the target or the data distribution must be re-fit per fold.
+
+## Classification metrics
+
+Picking the wrong metric is how most real ML projects fail — not because the model is bad, but because the number being optimised doesn't match the decision cost.
+
+**Confusion matrix.** All classification metrics derive from four counts on a binary problem: true positives (TP), false positives (FP), true negatives (TN), false negatives (FN). Every reasonable classification report starts here.
+
+```python
+from sklearn.metrics import confusion_matrix, classification_report
+
+y_pred = pipe.predict(X_val)
+print(confusion_matrix(y_val, y_pred))
+print(classification_report(y_val, y_pred, digits=3))
+```
+
+**Accuracy.** $(TP + TN) / n$. Fine when classes are balanced and false positives cost the same as false negatives. Nearly useless when they aren't — a classifier that predicts the majority class achieves 99% accuracy on a 99:1 split while being useless.
+
+**Precision and recall.**
+
+$$
+\text{precision} = \frac{TP}{TP + FP}, \qquad \text{recall} = \frac{TP}{TP + FN}.
+$$
+
+Precision answers "of the predicted positives, how many are real?"; recall answers "of the real positives, how many did we catch?" These are the relevant quantities whenever you can set a decision threshold and the two error types have different costs: spam filtering wants high precision (don't junk legitimate mail), cancer screening wants high recall (don't miss a case).
+
+**F1 and $F_\beta$.** The $F_\beta$ score is the weighted harmonic mean of precision and recall:
+
+$$
+F_\beta = (1 + \beta^2) \cdot \frac{\text{precision} \cdot \text{recall}}{\beta^2 \cdot \text{precision} + \text{recall}}.
+$$
+
+$F_1$ ($\beta = 1$) weights them equally; $F_2$ emphasises recall; $F_{0.5}$ emphasises precision. Report $F_1$ when you need a single summary and precision and recall are equally costly; pick $\beta$ to match the actual cost ratio otherwise.
+
+**ROC-AUC.** The receiver-operating-characteristic curve plots true-positive rate against false-positive rate as the decision threshold sweeps from $-\infty$ to $+\infty$. The area under this curve has a direct probabilistic interpretation: if you draw one positive and one negative example independently, AUC-ROC is the probability that the classifier ranks the positive higher than the negative. So AUC-ROC = 0.5 is random; 1.0 is perfect; 0.8 means a positive beats a negative 80% of the time.
+
+```python
+from sklearn.metrics import RocCurveDisplay, roc_auc_score
+
+y_score = pipe.predict_proba(X_val)[:, 1]
+print(f"ROC-AUC: {roc_auc_score(y_val, y_score):.3f}")
+RocCurveDisplay.from_predictions(y_val, y_score)
+```
+
+**AUC-PR** (precision-recall curve). For imbalanced problems, ROC-AUC is misleading because the false-positive rate ($FP / (FP + TN)$) stays small even for a terrible classifier — the denominator is dominated by the easy negatives. The precision-recall curve has precision on the y-axis, which *is* sensitive to false-positive volume relative to true positives. If your positive-class prevalence is below roughly 10%, report AUC-PR alongside or instead of AUC-ROC.
+
+```python
+from sklearn.metrics import PrecisionRecallDisplay, average_precision_score
+
+print(f"AUC-PR: {average_precision_score(y_val, y_score):.3f}")
+PrecisionRecallDisplay.from_predictions(y_val, y_score)
+```
+
+See Saito & Rehmsmeier, "The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets" (*PLOS ONE*, 2015) for the empirical argument.
+
+## Regression metrics
+
+**MSE and RMSE.** $\text{MSE} = \tfrac{1}{n} \sum (y_i - \hat y_i)^2$; $\text{RMSE} = \sqrt{\text{MSE}}$. The RMSE is in the units of $y$ and penalises large errors more than small ones — reasonable when outliers are errors you care about catching. Sensitive to outliers; a single egregious prediction can dominate.
+
+**MAE.** $\tfrac{1}{n} \sum |y_i - \hat y_i|$. Robust to outliers, interpretable in the units of $y$, but harder to optimise (non-smooth at zero).
+
+**MAPE.** $\tfrac{1}{n} \sum |y_i - \hat y_i| / |y_i|$. Dangerous. Divides by the target; explodes when $y_i$ is near zero; asymmetric (over-predictions and under-predictions have different sensitivities). Prefer symmetric MAPE (sMAPE) or a log-transform of $y$ plus RMSE on the log scale.
+
+**$R^2$.** $1 - \text{SS}_{\text{res}} / \text{SS}_{\text{tot}}$. The fraction of target variance explained. On a held-out set $R^2$ can be negative — if your model is worse than predicting the mean, which is a useful signal in itself. Adjusted $R^2$ ($1 - (1 - R^2)(n - 1)/(n - p - 1)$) penalises added features; mostly useful in classical linear regression where you're deciding whether a feature earns its degree of freedom.
+
+Pick RMSE as your default for regression unless outliers are already understood and you have a reason to down-weight them; pick MAE when the median is the right summary. Never report MAPE on a dataset that includes small-magnitude targets.
 
 ## Calibration
 
-A model predicting $P(Y=1 \mid X) = 0.9$ should be right 90% of the time *among the examples it predicts 0.9 for*. If not, the probabilities don't mean what they say. This matters more than people realise.
+A classifier producing $\hat p(x) = 0.9$ should be right about 90% of the time **among the examples for which it predicts 0.9**. If that fails, the predicted probabilities don't mean what they say — they are rank-order scores dressed up as probabilities. This matters whenever a downstream decision uses the probability as an input: thresholding at a target false-positive rate, cost-weighted routing, expected-value calculations.
 
-Check it with a reliability diagram; fix it with `sklearn.calibration.CalibratedClassifierCV`.
+**Reliability diagram.** Bin the predicted probabilities (say into deciles); plot the mean predicted probability in each bin against the empirical positive rate. A well-calibrated classifier lies on the diagonal.
+
+```python
+from sklearn.calibration import CalibrationDisplay
+
+CalibrationDisplay.from_predictions(y_val, y_score, n_bins=10)
+```
+
+**Brier score.** $\tfrac{1}{n} \sum (\hat p_i - y_i)^2$ with $y_i \in \{0, 1\}$. A proper scoring rule — it rewards both discrimination and calibration simultaneously. Decomposes into reliability (calibration gap) + resolution (discrimination) + uncertainty (irreducible). Report alongside AUC when calibration matters.
+
+**When to recalibrate.** Tree ensembles (especially random forests) and max-margin classifiers (SVM) produce systematically miscalibrated probabilities — the random forest tends toward overconfidence near 0 and 1, SVM outputs aren't probabilities at all. Logistic regression, gradient boosting with log-loss, and neural networks with log-softmax tend to be closer to calibrated out of the box but still benefit from a post-hoc calibrator.
+
+Two standard recalibrators, both fit on a held-out set:
+
+- **Platt scaling**: fit a logistic regression on $(\hat p_i, y_i)$. Two parameters. Appropriate when the miscalibration is close to a sigmoid distortion — typical for SVM.
+- **Isotonic regression**: fit a non-parametric monotone function. More flexible, needs more data (a few hundred examples minimum) to avoid overfitting the calibration curve.
+
+```python
+from sklearn.calibration import CalibratedClassifierCV
+
+# cv=5 means re-fit the base model on 4 folds, calibrator on the 5th, and average.
+cal = CalibratedClassifierCV(pipe, method="isotonic", cv=5)
+cal.fit(X_train, y_train)
+```
+
+## Learning curves — diagnosing bias vs variance
+
+A learning curve plots training score and validation score as a function of training-set size. The shape tells you whether the model is bias-limited or variance-limited:
+
+- **High bias** (underfitting): train and validation curves meet at a low score. Both are bad, together. Adding data doesn't help. The fix is a more flexible model or better features.
+- **High variance** (overfitting): large gap between high training score and low validation score. Validation improves as training size grows. More data helps; so does regularisation, more training examples per hyperparameter degree of freedom, and simpler model classes.
+
+```python
+from sklearn.model_selection import learning_curve
+
+sizes, train_scores, val_scores = learning_curve(
+    pipe, X, y,
+    train_sizes=np.linspace(0.1, 1.0, 10),
+    cv=5, scoring="roc_auc", n_jobs=-1, random_state=0,
+)
+# Plot train_scores.mean(axis=1) and val_scores.mean(axis=1) vs sizes
+```
+
+This diagnostic is cheap, almost always skipped, and the single most informative plot you can make before deciding where to invest effort next.
+
+## Nested cross-validation
+
+Here is the classic trap. You run a grid search across 100 hyperparameter configurations with 5-fold CV and report the best CV score. That score is biased upward — you picked the configuration that happened to look best on this particular set of folds, and "best of 100" on noisy estimates always looks better than the true expected performance. Cawley & Talbot ("On over-fitting in model selection and subsequent selection bias in performance evaluation", *JMLR* 2010) documents the bias in detail.
+
+The fix is nested CV. An outer k-fold loop produces the honest held-out estimates; inside each outer fold, an inner CV does the hyperparameter search on the training portion only. The outer fold's test portion is never touched during selection.
+
+```python
+from sklearn.model_selection import GridSearchCV, cross_val_score, StratifiedKFold
+
+inner = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+outer = StratifiedKFold(n_splits=5, shuffle=True, random_state=1)
+
+param_grid = {"clf__C": [0.01, 0.1, 1, 10, 100]}
+grid = GridSearchCV(pipe, param_grid, cv=inner, scoring="roc_auc", n_jobs=-1)
+nested_scores = cross_val_score(grid, X, y, cv=outer, scoring="roc_auc", n_jobs=-1)
+print(f"Nested CV AUC: {nested_scores.mean():.3f} ± {nested_scores.std():.3f}")
+```
+
+The nested score is what you should report. The best hyperparameters from a plain `GridSearchCV` on the full data — refit at the end — are what you deploy. The two serve different purposes: honest evaluation and model selection respectively.
+
+For large grids with modest compute, `RandomizedSearchCV` or Bayesian optimisation (`optuna`, `scikit-optimize`) explore the space more efficiently than exhaustive grid search.
+
+## Diagnostics — reading the evaluation output
+
+- **CV mean is good but std is huge.** Your folds disagree. Check for a small minority class (stratify), hidden groups (`GroupKFold`), or temporal structure (`TimeSeriesSplit`). If the structure is right and variance is still high, more training data or a simpler model class.
+- **Validation score flat across a wide hyperparameter range.** Either the model is insensitive to that hyperparameter on your problem (fine — pick the simplest configuration), or the metric is insensitive and you should also look at a second one.
+- **ROC-AUC excellent but F1 at the default threshold mediocre.** The classifier ranks well but the default 0.5 threshold is wrong for your class balance. Pick the threshold on validation data to optimise the metric you actually care about — $F_1$, cost, or a target precision/recall.
+- **Calibration plot sags below the diagonal in the top bin.** Overconfident on high-probability predictions — typical for random forests. Recalibrate.
+- **Learning curve shows training score below validation score.** You have a bug. Most common cause: a pipeline fit on the full dataset before splitting, so the validation set has a small artificial advantage from pre-processing leakage. Audit the pipeline.
+- **Nested CV score meaningfully worse than the un-nested one.** Your hyperparameter search was overfitting the CV folds. Trust the nested number.
+
+## References
+
+- Hastie, Tibshirani & Friedman. *The Elements of Statistical Learning*, 2nd ed. Springer, 2009. Chapter 7 — Model Assessment and Selection — is the reference treatment of CV, bias-variance, and effective degrees of freedom. Free PDF: <https://hastie.su.domains/ElemStatLearn/>.
+- James, Witten, Hastie & Tibshirani. *An Introduction to Statistical Learning*. Chapter 5 — Resampling Methods. Free: <https://www.statlearning.com/>.
+- Cawley, G. C. & Talbot, N. L. C. "On over-fitting in model selection and subsequent selection bias in performance evaluation." *Journal of Machine Learning Research*, 11:2079–2107, 2010. The canonical reference on nested CV.
+- Saito, T. & Rehmsmeier, M. "The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets." *PLOS ONE*, 10(3):e0118432, 2015.
+- Niculescu-Mizil, A. & Caruana, R. "Predicting good probabilities with supervised learning." *ICML 2005*. The empirical comparison of Platt scaling and isotonic regression across model classes.
+- scikit-learn documentation. Cross-validation: <https://scikit-learn.org/stable/modules/cross_validation.html>. Metrics: <https://scikit-learn.org/stable/modules/model_evaluation.html>. Calibration: <https://scikit-learn.org/stable/modules/calibration.html>.
 
 ## Next
 
-→ [Lecture 5 · Pitfalls](05-pitfalls.qmd)
+→ [Lecture 5 · Pitfalls](05-pitfalls.qmd) — the silent killers: data leakage in its five main forms, class imbalance, distribution shift, leaderboard overfitting, spurious correlations, and fairness pitfalls, each with the diagnostic that catches it.
