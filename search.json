@@ -248,7 +248,7 @@
     "href": "lectures/03-trees-ensembles.html",
     "title": "3 · Trees, forests, boosting",
     "section": "",
-    "text": "WarningStatus\n\n\n\nDraft outline — full content to follow.",
+    "text": "By the end of this page you’ll be able to:\n\nState the decision-tree learning algorithm — splitting criterion, stopping rules, and why a single deep tree always overfits.\nExplain the variance-reduction mechanism of bagging and the two sources of randomisation in a random forest (bootstrap + feature subsampling).\nExplain the bias-reduction mechanism of gradient boosting and why early stopping is not optional.\nPick between random forests and gradient-boosted trees given the size, noise level, and tuning budget of your problem.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -256,11 +256,11 @@
     ]
   },
   {
-    "objectID": "lectures/03-trees-ensembles.html#a-decision-tree-in-one-paragraph",
-    "href": "lectures/03-trees-ensembles.html#a-decision-tree-in-one-paragraph",
+    "objectID": "lectures/03-trees-ensembles.html#what-youll-get-from-this-lecture",
+    "href": "lectures/03-trees-ensembles.html#what-youll-get-from-this-lecture",
     "title": "3 · Trees, forests, boosting",
-    "section": "A decision tree in one paragraph",
-    "text": "A decision tree in one paragraph\nRecursively split the feature space on the single feature + threshold that most reduces loss (e.g. Gini impurity for classification). Stop when a node has too few samples or is pure. Predict: the majority class (classification) or mean target (regression) of the leaf a sample lands in.\nOne tree is unstable (high variance). But a tree is cheap, handles mixed numeric/categorical features, needs no scaling, and is interpretable. Ensembles of trees fix the variance.",
+    "section": "",
+    "text": "By the end of this page you’ll be able to:\n\nState the decision-tree learning algorithm — splitting criterion, stopping rules, and why a single deep tree always overfits.\nExplain the variance-reduction mechanism of bagging and the two sources of randomisation in a random forest (bootstrap + feature subsampling).\nExplain the bias-reduction mechanism of gradient boosting and why early stopping is not optional.\nPick between random forests and gradient-boosted trees given the size, noise level, and tuning budget of your problem.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -268,11 +268,11 @@
     ]
   },
   {
-    "objectID": "lectures/03-trees-ensembles.html#random-forests",
-    "href": "lectures/03-trees-ensembles.html#random-forests",
+    "objectID": "lectures/03-trees-ensembles.html#a-single-decision-tree",
+    "href": "lectures/03-trees-ensembles.html#a-single-decision-tree",
     "title": "3 · Trees, forests, boosting",
-    "section": "Random forests",
-    "text": "Random forests\nTrain many trees, each on a bootstrap sample of the data, each considering only a random subset of features at each split. Average their predictions (regression) or vote (classification). Three sources of randomisation decorrelate the trees, so their average generalises better than any single tree.\nfrom sklearn.ensemble import RandomForestClassifier\nRandomForestClassifier(n_estimators=300, max_features=\"sqrt\", n_jobs=-1).fit(X_train, y_train)\nParameters that actually matter: n_estimators (more is better, slower), max_depth (limit to combat overfitting on noisy data), max_features.",
+    "section": "A single decision tree",
+    "text": "A single decision tree\nThe algorithm. Given (X, y) with X \\in \\mathbb{R}^{n \\times p} and y \\in \\mathbb{R}^n (regression) or y \\in \\{1, \\ldots, K\\}^n (classification), a decision tree recursively partitions the feature space into axis-aligned rectangles. At each node, pick a feature j and threshold t and split the current region R into\n\nR_L(j, t) = \\{x \\in R : x_j \\le t\\}, \\qquad R_R(j, t) = \\{x \\in R : x_j &gt; t\\}.\n\nThe split (j, t) is chosen to minimise the weighted impurity of the children:\n\n(j^\\star, t^\\star) \\;=\\; \\arg\\min_{j, t} \\; \\frac{|R_L|}{|R|}\\, \\mathcal{I}(R_L) \\;+\\; \\frac{|R_R|}{|R|}\\, \\mathcal{I}(R_R).\n\nImpurity criteria.\n\nGini (classification, scikit-learn default): \\mathcal{I}_{\\text{Gini}}(R) = \\sum_{k=1}^K p_k(1 - p_k), where p_k is the fraction of class k in R. Maximised at the uniform distribution, zero on a pure node.\nEntropy (classification): \\mathcal{I}_H(R) = -\\sum_k p_k \\log p_k. Qualitatively similar to Gini; gives nearly identical trees in practice.\nMSE (regression, default): \\mathcal{I}_{\\text{MSE}}(R) = \\frac{1}{|R|} \\sum_{i \\in R} (y_i - \\bar y_R)^2, which equals the variance of y inside R. The best split maximises variance reduction.\nMAE (regression): \\frac{1}{|R|} \\sum_{i \\in R} |y_i - \\text{med}(y_R)|. Robust to outliers but slower — scikit-learn computes it exactly only when criterion=\"absolute_error\".\n\nPrediction. For a new point x, traverse the tree until you land in a leaf R_\\ell; predict \\bar y_{R_\\ell} (regression) or \\arg\\max_k p_k^{R_\\ell} (classification).\nThe overfitting pathology. If left unconstrained, the recursion continues until every leaf contains a single training point (or all points in a leaf share the same label). At that point the tree achieves zero training error on any non-contradictory dataset — and essentially zero generalisation. The mitigations:\n\nPre-pruning: stop early. Parameters max_depth, min_samples_split, min_samples_leaf, min_impurity_decrease. Cheap but crude — you don’t know the right depth without CV.\nPost-pruning (cost-complexity pruning): grow the full tree, then prune back by minimising \\sum_\\ell \\mathcal{I}(R_\\ell) + \\alpha |T|. Scikit-learn exposes this via ccp_alpha, with cost_complexity_pruning_path returning the pruning sequence.\n\nSee Elements of Statistical Learning (Hastie, Tibshirani & Friedman, 2nd ed., ch. 9) for the full treatment of CART, including the regression/classification duality and pruning theory.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -280,11 +280,59 @@
     ]
   },
   {
-    "objectID": "lectures/03-trees-ensembles.html#gradient-boosting",
-    "href": "lectures/03-trees-ensembles.html#gradient-boosting",
+    "objectID": "lectures/03-trees-ensembles.html#why-trees-are-attractive-and-why-one-tree-is-never-enough",
+    "href": "lectures/03-trees-ensembles.html#why-trees-are-attractive-and-why-one-tree-is-never-enough",
     "title": "3 · Trees, forests, boosting",
-    "section": "Gradient boosting",
-    "text": "Gradient boosting\nInstead of averaging independent trees, fit trees sequentially, each one predicting the residuals of the ensemble so far. Modern implementations (XGBoost, LightGBM, CatBoost) add histogram binning, regularisation, and clever loss formulations.\nimport lightgbm as lgb\nlgb.LGBMClassifier(n_estimators=500, learning_rate=0.05, num_leaves=31).fit(X_train, y_train)",
+    "section": "Why trees are attractive — and why one tree is never enough",
+    "text": "Why trees are attractive — and why one tree is never enough\nA single tree has a short list of real virtues: it handles mixed numeric and categorical features without encoding, it needs no scaling, it is invariant to monotone transformations of individual features, it produces calibrated conditional distributions on each leaf, and the resulting partition is human-readable if the tree is small.\nThe vice is variance. Small perturbations of the training set — a few swapped rows, a different bootstrap — produce very different trees, because the greedy split choice at the root propagates all the way down. Two trees trained on slightly different draws of the same distribution disagree far more than two fits of a linear model would. That instability is exactly what ensembles exploit.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#bagging-and-random-forests",
+    "href": "lectures/03-trees-ensembles.html#bagging-and-random-forests",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Bagging and random forests",
+    "text": "Bagging and random forests\nBagging (bootstrap aggregating, Breiman 1996) is variance reduction by averaging. Draw B bootstrap samples (X^{(b)}, y^{(b)}) of the training set (sample n rows with replacement), fit a base learner \\hat f_b on each, and average:\n\n\\hat f_{\\text{bag}}(x) = \\frac{1}{B} \\sum_{b=1}^B \\hat f_b(x) \\qquad \\text{(regression)}\n\nor majority-vote the classifiers. If the base learners were independent with variance \\sigma^2, the ensemble would have variance \\sigma^2 / B. In reality the trees are correlated — they all see similar data — so the achievable variance is \\rho \\sigma^2 + (1 - \\rho) \\sigma^2 / B, where \\rho is the between-tree correlation. The second term vanishes as B \\to \\infty; the first does not. Reducing \\rho is the whole game.\nRandom forests (Breiman 2001) add a second randomisation: at each split, consider only a random subset of m &lt; p features. Typical defaults: m = \\sqrt{p} for classification, m = p/3 for regression. This forces different trees to pick different splits near the root, decorrelating them and lowering \\rho. Bias is unchanged — each tree is still an unbiased-ish deep learner — but variance drops meaningfully.\n# Treating this as: library-style example code. Rigor calibrated accordingly.\nimport numpy as np\nfrom sklearn.datasets import fetch_california_housing\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.model_selection import cross_val_score\n\nX, y = fetch_california_housing(return_X_y=True)\n\nrf = RandomForestRegressor(\n    n_estimators=500,        # more trees = lower variance, diminishing returns past a few hundred\n    max_features=\"sqrt\",     # feature subsampling at each split\n    min_samples_leaf=2,      # mild regularisation\n    n_jobs=-1,\n    random_state=0,\n)\nscores = cross_val_score(rf, X, y, cv=5, scoring=\"neg_root_mean_squared_error\", n_jobs=-1)\nprint(f\"RF RMSE: {-scores.mean():.3f} ± {scores.std():.3f}\")\nThe three parameters that actually matter.\n\nn_estimators: more is strictly better for generalisation (up to compute cost). Variance of the ensemble monotonically decreases. Past a few hundred trees, improvements are noise.\nmax_features: controls between-tree correlation. Lower → more decorrelation, higher variance per tree, often better ensemble performance on noisy data. The sqrt / third defaults are good starting points, not final answers.\nmin_samples_leaf and max_depth: regularise individual trees. Random forests with fully grown trees (depth unconstrained) usually work fine; tighten these only if overfitting signal persists at validation.\n\nOut-of-bag estimation. Each bootstrap sample excludes roughly 1/e \\approx 37\\% of the training rows. The excluded rows for tree b form its out-of-bag (OOB) set. Averaging predictions over the trees that didn’t see a given row gives an almost-free held-out estimate of generalisation. Scikit-learn exposes it via oob_score=True. Treat OOB as a diagnostic, not a replacement for proper CV — see Lecture 4.\nWhat bagging does not do. Bagging reduces variance, not bias. If a single deep tree is systematically off on your problem (misspecified feature engineering, wrong target transformation, strong linear structure that trees handle clumsily), the forest is off too. For that, you need boosting.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#boosting-sequential-bias-reduction",
+    "href": "lectures/03-trees-ensembles.html#boosting-sequential-bias-reduction",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Boosting — sequential bias reduction",
+    "text": "Boosting — sequential bias reduction\nBoosting flips the ensemble logic. Instead of fitting B independent learners and averaging, fit them sequentially, each one correcting the errors of the current ensemble.\nAdaBoost (Freund & Schapire 1997) — the historical starting point for classification with labels y_i \\in \\{-1, +1\\}. Maintain weights w_i over training examples. At step b:\n\nFit a weak classifier h_b minimising weighted error \\varepsilon_b = \\sum_i w_i \\mathbb{1}[h_b(x_i) \\ne y_i].\nCompute \\alpha_b = \\tfrac{1}{2} \\log\\!\\big((1 - \\varepsilon_b)/\\varepsilon_b\\big).\nRe-weight: w_i \\gets w_i \\exp(-\\alpha_b y_i h_b(x_i)), then renormalise.\n\nThe final classifier is \\mathrm{sign}\\!\\big(\\sum_b \\alpha_b h_b(x)\\big). Misclassified points gain weight; the next learner focuses on them. Friedman, Hastie & Tibshirani (2000) showed AdaBoost is a stagewise additive model minimising exponential loss — which generalised to gradient boosting (Friedman 2001).\nGradient boosting. Given a differentiable loss L(y, \\hat y) (squared error for regression; log-loss for classification), the ensemble prediction is updated by\n\n\\hat F_{b}(x) = \\hat F_{b-1}(x) + \\nu \\cdot h_b(x),\n\nwhere h_b is a regression tree fit to the pseudo-residuals\n\nr_i^{(b)} = -\\left[\\frac{\\partial L(y_i, \\hat F(x_i))}{\\partial \\hat F(x_i)}\\right]_{\\hat F = \\hat F_{b-1}}.\n\nFor squared loss, r_i^{(b)} = y_i - \\hat F_{b-1}(x_i) — ordinary residuals. For log-loss, the pseudo-residual is y_i - p_i^{(b-1)}, the gap between the label and the current predicted probability. The learning rate \\nu \\in (0, 1] (also called shrinkage) scales each step. Small \\nu means more trees are needed but generalisation improves — this is the single most important regularisation knob in boosting.\nModern implementations. Three libraries dominate production tabular ML. All three implement second-order gradient boosting (use both gradient and Hessian in the leaf-value computation) with histogram binning, column and row subsampling, L1/L2 regularisation on leaf weights, and native categorical handling to varying degrees.\n\nXGBoost (Chen & Guestrin 2016, arXiv:1603.02754). The original second-order histogram implementation. Strong default regularisation and sparsity-aware split finding — handles missing values natively by learning a default direction at each split.\nLightGBM (Ke et al. 2017, NeurIPS). Leaf-wise (best-first) tree growth rather than depth-wise; often faster to train and better on large datasets. Exclusive feature bundling for sparse categoricals; gradient-based one-side sampling.\nCatBoost (Prokhorenkova et al. 2018, NeurIPS). Ordered boosting and ordered target statistics mitigate target leakage from encoded categoricals — if your dataset is heavily categorical, this is often the right default.\n\nScikit-learn’s native implementation. HistGradientBoostingRegressor and HistGradientBoostingClassifier are a histogram-based gradient boosting implementation that is competitive with LightGBM on small-to-medium problems and avoids the extra dependency. It’s where you should start if you don’t already have a boosting stack installed.\nfrom sklearn.ensemble import HistGradientBoostingRegressor\nfrom sklearn.model_selection import train_test_split\n\nX_tr, X_val, y_tr, y_val = train_test_split(X, y, test_size=0.2, random_state=0)\n\ngbm = HistGradientBoostingRegressor(\n    max_iter=1000,             # upper bound on trees — early stopping will cut this short\n    learning_rate=0.05,        # the single most important hyperparameter\n    max_leaf_nodes=31,\n    min_samples_leaf=20,\n    l2_regularization=1.0,\n    early_stopping=True,       # withhold 10% for validation\n    validation_fraction=0.1,\n    n_iter_no_change=20,\n    random_state=0,\n)\ngbm.fit(X_tr, y_tr)\nprint(f\"Stopped at iter {gbm.n_iter_}. Val score: {gbm.score(X_val, y_val):.3f}\")\nFor the XGBoost equivalent:\nimport xgboost as xgb\n\nbst = xgb.XGBRegressor(\n    n_estimators=2000,\n    learning_rate=0.05,\n    max_depth=6,\n    subsample=0.8,\n    colsample_bytree=0.8,\n    reg_lambda=1.0,\n    tree_method=\"hist\",\n    early_stopping_rounds=50,\n    eval_metric=\"rmse\",\n    random_state=0,\n)\nbst.fit(X_tr, y_tr, eval_set=[(X_val, y_val)], verbose=False)\nprint(f\"Best iteration: {bst.best_iteration}\")",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#bagging-vs-boosting-trade-offs",
+    "href": "lectures/03-trees-ensembles.html#bagging-vs-boosting-trade-offs",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Bagging vs boosting — trade-offs",
+    "text": "Bagging vs boosting — trade-offs\n\n\n\n\n\n\n\n\nAxis\nRandom forest\nGradient boosting\n\n\n\n\nError reduced\nVariance\nBias\n\n\nTrees fit\nIndependent, parallel\nSequential, each conditioned on the last\n\n\nOverfitting risk\nLow — more trees never hurts\nHigh — more trees past the optimum hurts\n\n\nHyperparameter sensitivity\nMild (defaults usually fine)\nSevere (learning rate, depth, n_estimators interact)\n\n\nTraining parallelism\nTrivial (across trees)\nOnly within a tree (across features / rows in histogram building)\n\n\nHandles noisy labels\nGracefully\nPoorly — later trees fit the noise\n\n\nNeeds early stopping?\nNo\nYes, always\n\n\n\nA rule of thumb I’ve found holds up. If the dataset is small (n &lt; 10^4), noisy, or you don’t have time to tune, use a random forest with defaults. If the dataset is larger, the signal-to-noise ratio is reasonable, and you can afford a validation set for early stopping and a modest hyperparameter search, use gradient boosting — it will usually give you a few more points of accuracy or a few percent less RMSE.\nWhy gradient-boosted trees dominate Kaggle tabular leaderboards. Tabular data has two properties that trees handle beautifully: features interact in complex, non-linear, non-monotone ways, and signal is unevenly distributed across feature space (some subspaces are easy, some are hard). A boosted ensemble puts capacity exactly where the current model is wrong — the next tree is literally fit to the gradient of the loss at the current prediction — and every modern implementation has three to five years of micro-optimisation on top. Deep networks on tabular data without strong structural priors (e.g. no natural grid, no sequence) usually tie or lose to boosted trees at competition level; the Grinsztajn-Oyallon-Varoquaux benchmark (NeurIPS 2022, “Why do tree-based models still outperform deep learning on tabular data?”) makes the empirical case precisely.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#diagnostics-what-to-check-when-a-tree-ensemble-underperforms",
+    "href": "lectures/03-trees-ensembles.html#diagnostics-what-to-check-when-a-tree-ensemble-underperforms",
+    "title": "3 · Trees, forests, boosting",
+    "section": "Diagnostics — what to check when a tree ensemble underperforms",
+    "text": "Diagnostics — what to check when a tree ensemble underperforms\n\nUnderfitting (train and val both bad). Increase max_depth, decrease min_samples_leaf, increase n_estimators (for boosting also increase learning_rate slightly). If raising capacity doesn’t close the gap to a reasonable baseline, the features are the problem, not the model.\nOverfitting (train near-perfect, val poor). For forests: this is rare — check for target leakage first (see Lecture 5). For boosting: lower learning_rate, enable early_stopping, add L2 regularisation, increase min_samples_leaf, subsample rows and columns.\nBoosting learning curve has a clear minimum then rises. Early stopping saved you. If you see the curve dropping and then rising sharply, your learning_rate is too high; halve it and double n_estimators.\nRandom forest OOB score much better than CV score. Group leakage suspect — some grouping structure in the data is being broken by the bootstrap but preserved by your CV splitter. Audit with GroupKFold.\nFeature importance implausible. Default impurity-based importance is biased toward high-cardinality features. Use sklearn.inspection.permutation_importance on a held-out set, or SHAP values (shap.TreeExplainer). The permutation version is slower but far more trustworthy.\nPredicted probabilities poorly calibrated. Tree ensembles — especially random forests with deep trees — produce overconfident probabilities. Fit a calibrator post-hoc (sklearn.calibration.CalibratedClassifierCV, Platt or isotonic); see Lecture 4.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -296,7 +344,19 @@
     "href": "lectures/03-trees-ensembles.html#when-to-prefer-which",
     "title": "3 · Trees, forests, boosting",
     "section": "When to prefer which",
-    "text": "When to prefer which\n\n\n\n\n\n\n\nProblem\nFirst choice\n\n\n\n\nTabular, interpretability matters\nLogistic regression + careful feature engineering\n\n\nTabular, prediction-quality dominates\nLightGBM or XGBoost\n\n\nTabular, small data, don’t want to tune\nRandom forest\n\n\nImages / text / audio\nNot a tree — deep learning",
+    "text": "When to prefer which\n\n\n\n\n\n\n\nProblem\nFirst choice\n\n\n\n\nTabular, interpretability matters more than last 2% of accuracy\nLogistic regression + explicit feature engineering\n\n\nTabular, prediction quality dominates, you have time to tune\nLightGBM, XGBoost, or HistGradientBoosting + careful CV\n\n\nTabular, small or noisy data, limited tuning budget\nRandom forest with defaults\n\n\nHeavy categorical features, little numeric\nCatBoost\n\n\nImages, text, audio, graphs, time series with structure\nNot a tree — see the course’s AI track",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "3 · Trees, forests, boosting"
+    ]
+  },
+  {
+    "objectID": "lectures/03-trees-ensembles.html#references",
+    "href": "lectures/03-trees-ensembles.html#references",
+    "title": "3 · Trees, forests, boosting",
+    "section": "References",
+    "text": "References\n\nHastie, Tibshirani & Friedman. The Elements of Statistical Learning, 2nd ed. Springer, 2009. Chs. 9–10 and 15 cover trees, boosting, and random forests end-to-end. Free PDF: https://hastie.su.domains/ElemStatLearn/.\nJames, Witten, Hastie & Tibshirani. An Introduction to Statistical Learning. Springer. The gentler companion to ESL; the 2021 second edition has a Python companion (ISLP). Free: https://www.statlearning.com/.\nBreiman, L. “Random Forests.” Machine Learning, 45:5–32, 2001. The canonical reference.\nFreund, Y. & Schapire, R. “A decision-theoretic generalization of on-line learning and an application to boosting.” Journal of Computer and System Sciences, 55(1):119–139, 1997. AdaBoost.\nFriedman, J. “Greedy function approximation: a gradient boosting machine.” Annals of Statistics, 29(5):1189–1232, 2001.\nChen, T. & Guestrin, C. “XGBoost: A scalable tree boosting system.” KDD 2016, arXiv:1603.02754.\nKe, G. et al. “LightGBM: A highly efficient gradient boosting decision tree.” NeurIPS 2017.\nProkhorenkova, L. et al. “CatBoost: unbiased boosting with categorical features.” NeurIPS 2018, arXiv:1706.09516.\nGrinsztajn, L., Oyallon, E. & Varoquaux, G. “Why do tree-based models still outperform deep learning on tabular data?” NeurIPS 2022 Datasets and Benchmarks, arXiv:2207.08815.\nscikit-learn documentation. Random forests: https://scikit-learn.org/stable/modules/ensemble.html#forest. Gradient boosting: https://scikit-learn.org/stable/modules/ensemble.html#histogram-based-gradient-boosting.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -308,7 +368,7 @@
     "href": "lectures/03-trees-ensembles.html#next",
     "title": "3 · Trees, forests, boosting",
     "section": "Next",
-    "text": "Next\n→ Lecture 4 · Honest evaluation",
+    "text": "Next\n→ Lecture 4 · Honest evaluation — cross-validation, the right metric for the problem, calibration, and confidence intervals on model performance.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -392,7 +452,19 @@
     "href": "lectures/04-evaluation.html",
     "title": "4 · Honest evaluation",
     "section": "",
-    "text": "WarningStatus\n\n\n\nDraft outline — full content to follow.",
+    "text": "By the end of this page you’ll be able to:\n\nPick the right cross-validation splitter for the structure in your data (IID rows, grouped rows, time-ordered rows).\nChoose a metric that reflects the decision cost of your problem, and explain why accuracy on imbalanced data is uninformative.\nDiagnose whether a classifier’s predicted probabilities mean what they say, and recalibrate if not.\nRun a nested cross-validation so your reported performance isn’t optimistically biased by hyperparameter tuning on the same fold.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#what-youll-get-from-this-lecture",
+    "href": "lectures/04-evaluation.html#what-youll-get-from-this-lecture",
+    "title": "4 · Honest evaluation",
+    "section": "",
+    "text": "By the end of this page you’ll be able to:\n\nPick the right cross-validation splitter for the structure in your data (IID rows, grouped rows, time-ordered rows).\nChoose a metric that reflects the decision cost of your problem, and explain why accuracy on imbalanced data is uninformative.\nDiagnose whether a classifier’s predicted probabilities mean what they say, and recalibrate if not.\nRun a nested cross-validation so your reported performance isn’t optimistically biased by hyperparameter tuning on the same fold.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -404,7 +476,7 @@
     "href": "lectures/04-evaluation.html#the-one-rule",
     "title": "4 · Honest evaluation",
     "section": "The one rule",
-    "text": "The one rule\nAny number you report should be computed on data the model has never seen — not during fitting, not during hyperparameter selection. Everything else is a variation on how you arrange your data to make that true.",
+    "text": "The one rule\nAny number you report should be computed on data the model has never seen — not during fitting, not during feature engineering, not during hyperparameter selection, not during threshold tuning. Everything that follows is a rearrangement of your data designed to make that true.\nThe failure mode this guards against is subtle: information from the “held-out” set leaks into training through pre-processing, feature engineering, or repeated evaluation. The reported number looks good; the deployment number is worse. Every pipeline decision in this lecture is motivated by preventing some version of that leak.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -412,11 +484,11 @@
     ]
   },
   {
-    "objectID": "lectures/04-evaluation.html#cross-validation-done-right",
-    "href": "lectures/04-evaluation.html#cross-validation-done-right",
+    "objectID": "lectures/04-evaluation.html#train-validation-test-what-each-set-is-for",
+    "href": "lectures/04-evaluation.html#train-validation-test-what-each-set-is-for",
     "title": "4 · Honest evaluation",
-    "section": "Cross-validation done right",
-    "text": "Cross-validation done right\n\nk-fold CV for most tabular problems (k=5 is the usual default).\nStratified k-fold for classification — preserves class ratios in each fold.\nGroupKFold if your rows have natural groupings (patients, users, transactions by customer) — otherwise you leak.\nTimeSeriesSplit if order matters — never shuffle time series.\n\nfrom sklearn.model_selection import cross_val_score, StratifiedKFold\nscores = cross_val_score(\n    model, X, y,\n    cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),\n    scoring=\"roc_auc\"\n)\nprint(f\"{scores.mean():.3f} ± {scores.std():.3f}\")",
+    "section": "Train / validation / test — what each set is for",
+    "text": "Train / validation / test — what each set is for\nThree disjoint partitions, three different jobs:\n\nTraining set. The optimiser sees it. Gradients, splits, and parameter updates are computed on it.\nValidation set. You see it. Hyperparameters, feature selection, early-stopping decisions, threshold calibration, model-architecture choices — anything a human (or a grid-search loop) adjusts between fitting runs — is evaluated here.\nTest set. Neither the model nor you see it, until the very end, once, for a single reported number.\n\nThe reason the validation and test sets must be separate is that every time you evaluate on a set and act on the result, you leak information into whatever you decide next. If you pick the hyperparameters that maximise validation AUC, the chosen configuration is optimistically biased on that same set — validation AUC overstates true generalisation. Cross-validation collapses train and validation into a single reuse of the data; the test set remains sacred.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -424,11 +496,47 @@
     ]
   },
   {
-    "objectID": "lectures/04-evaluation.html#the-metric-matters",
-    "href": "lectures/04-evaluation.html#the-metric-matters",
+    "objectID": "lectures/04-evaluation.html#cross-validation-picking-the-splitter",
+    "href": "lectures/04-evaluation.html#cross-validation-picking-the-splitter",
     "title": "4 · Honest evaluation",
-    "section": "The metric matters",
-    "text": "The metric matters\nPicking the wrong metric is how 90% of real ML projects fail.\n\n\n\n\n\n\n\n\nProblem\nDefault metric\nWhy\n\n\n\n\nBalanced classification\nAccuracy or ROC-AUC\nBoth reasonable\n\n\nImbalanced classification\nPrecision-Recall AUC\nROC-AUC is deceptive on imbalance\n\n\nRegression, uniform error cost\nRMSE\nSymmetric penalties\n\n\nRegression, outlier-heavy\nMAE\nRobust to outliers\n\n\nRanking\nNDCG@k\nPosition matters",
+    "section": "Cross-validation — picking the splitter",
+    "text": "Cross-validation — picking the splitter\nK-fold. Partition the data into k equal folds; for each fold, train on the other k-1, evaluate on the held-out fold, average. k = 5 or k = 10 is the usual default. The expected training-set size is n(1 - 1/k), so the bias of each fold estimate is small. Variance comes from the fold-to-fold disagreement, which is what the \\pm \\text{std} summary reports.\nStratified k-fold. For classification, preserve the class proportions in each fold. Without stratification, random folds on a 95/5 split can easily produce a fold with no minority-class examples, which breaks metric computation and produces misleadingly variable estimates. Scikit-learn’s cross_val_score uses stratified k-fold automatically for classifiers.\nimport numpy as np\nfrom sklearn.model_selection import StratifiedKFold, cross_val_score\nfrom sklearn.ensemble import RandomForestClassifier\n\nrf = RandomForestClassifier(n_estimators=300, random_state=0, n_jobs=-1)\ncv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\nscores = cross_val_score(rf, X, y, cv=cv, scoring=\"roc_auc\", n_jobs=-1)\nprint(f\"AUC: {scores.mean():.3f} ± {scores.std():.3f}\")\nGroup k-fold. When rows share a hidden identifier — multiple visits per patient, multiple sessions per user, multiple timestamps per trip — random folds put the same group in both train and validation. The model learns to recognise the group (patient id, user id) rather than the underlying signal; CV score is wildly optimistic. GroupKFold guarantees that all rows from a given group are in a single fold.\nfrom sklearn.model_selection import GroupKFold, cross_val_score\n\ngkf = GroupKFold(n_splits=5)\nscores = cross_val_score(rf, X, y, groups=patient_id, cv=gkf, scoring=\"roc_auc\")\nIf you don’t know the grouping structure, ask: Are there any columns in my data that identify a reusable unit — a person, a device, a store, a session? If yes, that column is probably the group.\nTime-series split. If order matters — the model will be deployed to predict the future from the past — random folds are a lie. Future information leaks into training. TimeSeriesSplit produces nested expanding or sliding windows: fold 1 trains on [0, t_1] and validates on [t_1, t_2]; fold 2 trains on [0, t_2] and validates on [t_2, t_3]; and so on. The fold estimates are no longer identically distributed (later folds have more training data), but the splitter respects the arrow of time, which is the thing that matters.\nfrom sklearn.model_selection import TimeSeriesSplit\n\ntss = TimeSeriesSplit(n_splits=5, test_size=None, gap=0)\n# If features depend on recent windows (e.g. 7-day moving averages), set gap &gt;= window length\nLeave-one-out. k = n. Low bias (each fold trains on n-1 rows, almost identical to training on all n), high variance of the mean estimate (the fold predictions are strongly correlated), and expensive. Usable on very small datasets where even k-fold throws away too much training data; almost never the right choice on anything above a few hundred rows.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#doing-cross-validation-inside-a-pipeline-the-leakage-trap",
+    "href": "lectures/04-evaluation.html#doing-cross-validation-inside-a-pipeline-the-leakage-trap",
+    "title": "4 · Honest evaluation",
+    "section": "Doing cross-validation inside a pipeline — the leakage trap",
+    "text": "Doing cross-validation inside a pipeline — the leakage trap\nThe most common pre-processing leak is scaling. Fitting StandardScaler on the full dataset before splitting lets the scaler see both train and validation statistics. The fix is to wrap pre-processing in a Pipeline so it is re-fit inside each fold:\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\n\npipe = Pipeline([\n    (\"scaler\", StandardScaler()),      # fit on train fold only\n    (\"clf\", LogisticRegression(max_iter=1000)),\n])\nscores = cross_val_score(pipe, X, y, cv=5, scoring=\"roc_auc\")\nThe same rule applies to imputation, encoding, feature selection, PCA, and oversampling (SMOTE inside a fold, not before). Anything that touches the target or the data distribution must be re-fit per fold.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#classification-metrics",
+    "href": "lectures/04-evaluation.html#classification-metrics",
+    "title": "4 · Honest evaluation",
+    "section": "Classification metrics",
+    "text": "Classification metrics\nPicking the wrong metric is how most real ML projects fail — not because the model is bad, but because the number being optimised doesn’t match the decision cost.\nConfusion matrix. All classification metrics derive from four counts on a binary problem: true positives (TP), false positives (FP), true negatives (TN), false negatives (FN). Every reasonable classification report starts here.\nfrom sklearn.metrics import confusion_matrix, classification_report\n\ny_pred = pipe.predict(X_val)\nprint(confusion_matrix(y_val, y_pred))\nprint(classification_report(y_val, y_pred, digits=3))\nAccuracy. (TP + TN) / n. Fine when classes are balanced and false positives cost the same as false negatives. Nearly useless when they aren’t — a classifier that predicts the majority class achieves 99% accuracy on a 99:1 split while being useless.\nPrecision and recall.\n\n\\text{precision} = \\frac{TP}{TP + FP}, \\qquad \\text{recall} = \\frac{TP}{TP + FN}.\n\nPrecision answers “of the predicted positives, how many are real?”; recall answers “of the real positives, how many did we catch?” These are the relevant quantities whenever you can set a decision threshold and the two error types have different costs: spam filtering wants high precision (don’t junk legitimate mail), cancer screening wants high recall (don’t miss a case).\nF1 and F_\\beta. The F_\\beta score is the weighted harmonic mean of precision and recall:\n\nF_\\beta = (1 + \\beta^2) \\cdot \\frac{\\text{precision} \\cdot \\text{recall}}{\\beta^2 \\cdot \\text{precision} + \\text{recall}}.\n\nF_1 (\\beta = 1) weights them equally; F_2 emphasises recall; F_{0.5} emphasises precision. Report F_1 when you need a single summary and precision and recall are equally costly; pick \\beta to match the actual cost ratio otherwise.\nROC-AUC. The receiver-operating-characteristic curve plots true-positive rate against false-positive rate as the decision threshold sweeps from -\\infty to +\\infty. The area under this curve has a direct probabilistic interpretation: if you draw one positive and one negative example independently, AUC-ROC is the probability that the classifier ranks the positive higher than the negative. So AUC-ROC = 0.5 is random; 1.0 is perfect; 0.8 means a positive beats a negative 80% of the time.\nfrom sklearn.metrics import RocCurveDisplay, roc_auc_score\n\ny_score = pipe.predict_proba(X_val)[:, 1]\nprint(f\"ROC-AUC: {roc_auc_score(y_val, y_score):.3f}\")\nRocCurveDisplay.from_predictions(y_val, y_score)\nAUC-PR (precision-recall curve). For imbalanced problems, ROC-AUC is misleading because the false-positive rate (FP / (FP + TN)) stays small even for a terrible classifier — the denominator is dominated by the easy negatives. The precision-recall curve has precision on the y-axis, which is sensitive to false-positive volume relative to true positives. If your positive-class prevalence is below roughly 10%, report AUC-PR alongside or instead of AUC-ROC.\nfrom sklearn.metrics import PrecisionRecallDisplay, average_precision_score\n\nprint(f\"AUC-PR: {average_precision_score(y_val, y_score):.3f}\")\nPrecisionRecallDisplay.from_predictions(y_val, y_score)\nSee Saito & Rehmsmeier, “The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets” (PLOS ONE, 2015) for the empirical argument.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#regression-metrics",
+    "href": "lectures/04-evaluation.html#regression-metrics",
+    "title": "4 · Honest evaluation",
+    "section": "Regression metrics",
+    "text": "Regression metrics\nMSE and RMSE. \\text{MSE} = \\tfrac{1}{n} \\sum (y_i - \\hat y_i)^2; \\text{RMSE} = \\sqrt{\\text{MSE}}. The RMSE is in the units of y and penalises large errors more than small ones — reasonable when outliers are errors you care about catching. Sensitive to outliers; a single egregious prediction can dominate.\nMAE. \\tfrac{1}{n} \\sum |y_i - \\hat y_i|. Robust to outliers, interpretable in the units of y, but harder to optimise (non-smooth at zero).\nMAPE. \\tfrac{1}{n} \\sum |y_i - \\hat y_i| / |y_i|. Dangerous. Divides by the target; explodes when y_i is near zero; asymmetric (over-predictions and under-predictions have different sensitivities). Prefer symmetric MAPE (sMAPE) or a log-transform of y plus RMSE on the log scale.\nR^2. 1 - \\text{SS}_{\\text{res}} / \\text{SS}_{\\text{tot}}. The fraction of target variance explained. On a held-out set R^2 can be negative — if your model is worse than predicting the mean, which is a useful signal in itself. Adjusted R^2 (1 - (1 - R^2)(n - 1)/(n - p - 1)) penalises added features; mostly useful in classical linear regression where you’re deciding whether a feature earns its degree of freedom.\nPick RMSE as your default for regression unless outliers are already understood and you have a reason to down-weight them; pick MAE when the median is the right summary. Never report MAPE on a dataset that includes small-magnitude targets.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -440,7 +548,55 @@
     "href": "lectures/04-evaluation.html#calibration",
     "title": "4 · Honest evaluation",
     "section": "Calibration",
-    "text": "Calibration\nA model predicting P(Y=1 \\mid X) = 0.9 should be right 90% of the time among the examples it predicts 0.9 for. If not, the probabilities don’t mean what they say. This matters more than people realise.\nCheck it with a reliability diagram; fix it with sklearn.calibration.CalibratedClassifierCV.",
+    "text": "Calibration\nA classifier producing \\hat p(x) = 0.9 should be right about 90% of the time among the examples for which it predicts 0.9. If that fails, the predicted probabilities don’t mean what they say — they are rank-order scores dressed up as probabilities. This matters whenever a downstream decision uses the probability as an input: thresholding at a target false-positive rate, cost-weighted routing, expected-value calculations.\nReliability diagram. Bin the predicted probabilities (say into deciles); plot the mean predicted probability in each bin against the empirical positive rate. A well-calibrated classifier lies on the diagonal.\nfrom sklearn.calibration import CalibrationDisplay\n\nCalibrationDisplay.from_predictions(y_val, y_score, n_bins=10)\nBrier score. \\tfrac{1}{n} \\sum (\\hat p_i - y_i)^2 with y_i \\in \\{0, 1\\}. A proper scoring rule — it rewards both discrimination and calibration simultaneously. Decomposes into reliability (calibration gap) + resolution (discrimination) + uncertainty (irreducible). Report alongside AUC when calibration matters.\nWhen to recalibrate. Tree ensembles (especially random forests) and max-margin classifiers (SVM) produce systematically miscalibrated probabilities — the random forest tends toward overconfidence near 0 and 1, SVM outputs aren’t probabilities at all. Logistic regression, gradient boosting with log-loss, and neural networks with log-softmax tend to be closer to calibrated out of the box but still benefit from a post-hoc calibrator.\nTwo standard recalibrators, both fit on a held-out set:\n\nPlatt scaling: fit a logistic regression on (\\hat p_i, y_i). Two parameters. Appropriate when the miscalibration is close to a sigmoid distortion — typical for SVM.\nIsotonic regression: fit a non-parametric monotone function. More flexible, needs more data (a few hundred examples minimum) to avoid overfitting the calibration curve.\n\nfrom sklearn.calibration import CalibratedClassifierCV\n\n# cv=5 means re-fit the base model on 4 folds, calibrator on the 5th, and average.\ncal = CalibratedClassifierCV(pipe, method=\"isotonic\", cv=5)\ncal.fit(X_train, y_train)",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#learning-curves-diagnosing-bias-vs-variance",
+    "href": "lectures/04-evaluation.html#learning-curves-diagnosing-bias-vs-variance",
+    "title": "4 · Honest evaluation",
+    "section": "Learning curves — diagnosing bias vs variance",
+    "text": "Learning curves — diagnosing bias vs variance\nA learning curve plots training score and validation score as a function of training-set size. The shape tells you whether the model is bias-limited or variance-limited:\n\nHigh bias (underfitting): train and validation curves meet at a low score. Both are bad, together. Adding data doesn’t help. The fix is a more flexible model or better features.\nHigh variance (overfitting): large gap between high training score and low validation score. Validation improves as training size grows. More data helps; so does regularisation, more training examples per hyperparameter degree of freedom, and simpler model classes.\n\nfrom sklearn.model_selection import learning_curve\n\nsizes, train_scores, val_scores = learning_curve(\n    pipe, X, y,\n    train_sizes=np.linspace(0.1, 1.0, 10),\n    cv=5, scoring=\"roc_auc\", n_jobs=-1, random_state=0,\n)\n# Plot train_scores.mean(axis=1) and val_scores.mean(axis=1) vs sizes\nThis diagnostic is cheap, almost always skipped, and the single most informative plot you can make before deciding where to invest effort next.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#nested-cross-validation",
+    "href": "lectures/04-evaluation.html#nested-cross-validation",
+    "title": "4 · Honest evaluation",
+    "section": "Nested cross-validation",
+    "text": "Nested cross-validation\nHere is the classic trap. You run a grid search across 100 hyperparameter configurations with 5-fold CV and report the best CV score. That score is biased upward — you picked the configuration that happened to look best on this particular set of folds, and “best of 100” on noisy estimates always looks better than the true expected performance. Cawley & Talbot (“On over-fitting in model selection and subsequent selection bias in performance evaluation”, JMLR 2010) documents the bias in detail.\nThe fix is nested CV. An outer k-fold loop produces the honest held-out estimates; inside each outer fold, an inner CV does the hyperparameter search on the training portion only. The outer fold’s test portion is never touched during selection.\nfrom sklearn.model_selection import GridSearchCV, cross_val_score, StratifiedKFold\n\ninner = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)\nouter = StratifiedKFold(n_splits=5, shuffle=True, random_state=1)\n\nparam_grid = {\"clf__C\": [0.01, 0.1, 1, 10, 100]}\ngrid = GridSearchCV(pipe, param_grid, cv=inner, scoring=\"roc_auc\", n_jobs=-1)\nnested_scores = cross_val_score(grid, X, y, cv=outer, scoring=\"roc_auc\", n_jobs=-1)\nprint(f\"Nested CV AUC: {nested_scores.mean():.3f} ± {nested_scores.std():.3f}\")\nThe nested score is what you should report. The best hyperparameters from a plain GridSearchCV on the full data — refit at the end — are what you deploy. The two serve different purposes: honest evaluation and model selection respectively.\nFor large grids with modest compute, RandomizedSearchCV or Bayesian optimisation (optuna, scikit-optimize) explore the space more efficiently than exhaustive grid search.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#diagnostics-reading-the-evaluation-output",
+    "href": "lectures/04-evaluation.html#diagnostics-reading-the-evaluation-output",
+    "title": "4 · Honest evaluation",
+    "section": "Diagnostics — reading the evaluation output",
+    "text": "Diagnostics — reading the evaluation output\n\nCV mean is good but std is huge. Your folds disagree. Check for a small minority class (stratify), hidden groups (GroupKFold), or temporal structure (TimeSeriesSplit). If the structure is right and variance is still high, more training data or a simpler model class.\nValidation score flat across a wide hyperparameter range. Either the model is insensitive to that hyperparameter on your problem (fine — pick the simplest configuration), or the metric is insensitive and you should also look at a second one.\nROC-AUC excellent but F1 at the default threshold mediocre. The classifier ranks well but the default 0.5 threshold is wrong for your class balance. Pick the threshold on validation data to optimise the metric you actually care about — F_1, cost, or a target precision/recall.\nCalibration plot sags below the diagonal in the top bin. Overconfident on high-probability predictions — typical for random forests. Recalibrate.\nLearning curve shows training score below validation score. You have a bug. Most common cause: a pipeline fit on the full dataset before splitting, so the validation set has a small artificial advantage from pre-processing leakage. Audit the pipeline.\nNested CV score meaningfully worse than the un-nested one. Your hyperparameter search was overfitting the CV folds. Trust the nested number.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "4 · Honest evaluation"
+    ]
+  },
+  {
+    "objectID": "lectures/04-evaluation.html#references",
+    "href": "lectures/04-evaluation.html#references",
+    "title": "4 · Honest evaluation",
+    "section": "References",
+    "text": "References\n\nHastie, Tibshirani & Friedman. The Elements of Statistical Learning, 2nd ed. Springer, 2009. Chapter 7 — Model Assessment and Selection — is the reference treatment of CV, bias-variance, and effective degrees of freedom. Free PDF: https://hastie.su.domains/ElemStatLearn/.\nJames, Witten, Hastie & Tibshirani. An Introduction to Statistical Learning. Chapter 5 — Resampling Methods. Free: https://www.statlearning.com/.\nCawley, G. C. & Talbot, N. L. C. “On over-fitting in model selection and subsequent selection bias in performance evaluation.” Journal of Machine Learning Research, 11:2079–2107, 2010. The canonical reference on nested CV.\nSaito, T. & Rehmsmeier, M. “The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets.” PLOS ONE, 10(3):e0118432, 2015.\nNiculescu-Mizil, A. & Caruana, R. “Predicting good probabilities with supervised learning.” ICML 2005. The empirical comparison of Platt scaling and isotonic regression across model classes.\nscikit-learn documentation. Cross-validation: https://scikit-learn.org/stable/modules/cross_validation.html. Metrics: https://scikit-learn.org/stable/modules/model_evaluation.html. Calibration: https://scikit-learn.org/stable/modules/calibration.html.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -452,7 +608,7 @@
     "href": "lectures/04-evaluation.html#next",
     "title": "4 · Honest evaluation",
     "section": "Next",
-    "text": "Next\n→ Lecture 5 · Pitfalls",
+    "text": "Next\n→ Lecture 5 · Pitfalls — the silent killers: data leakage in its five main forms, class imbalance, distribution shift, leaderboard overfitting, spurious correlations, and fairness pitfalls, each with the diagnostic that catches it.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -536,7 +692,7 @@
     "href": "lectures/05-pitfalls.html",
     "title": "5 · Pitfalls",
     "section": "",
-    "text": "WarningStatus\n\n\n\nDraft outline — case studies to follow.",
+    "text": "By the end of this page you’ll be able to:\n\nName the five main forms of data leakage, state the diagnostic for each, and know the fix.\nExplain why 99% accuracy on a 99:1 imbalance is uninformative, and pick the right metric and sampling strategy instead.\nDistinguish covariate shift from concept drift from label shift, and run the right test for each.\nRecognise when a model has learned a spurious shortcut and know how to probe it.\nUnderstand the basic fairness trade-off between demographic parity and equalised odds, and why no model can satisfy both simultaneously except in degenerate cases.\n\nEverything in this lecture is downstream of one principle: your validation score is only as honest as the strongest guarantee you can make that the model has not already seen — directly or indirectly — the information you are testing it on.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -544,11 +700,11 @@
     ]
   },
   {
-    "objectID": "lectures/05-pitfalls.html#data-leakage",
-    "href": "lectures/05-pitfalls.html#data-leakage",
+    "objectID": "lectures/05-pitfalls.html#what-youll-get-from-this-lecture",
+    "href": "lectures/05-pitfalls.html#what-youll-get-from-this-lecture",
     "title": "5 · Pitfalls",
-    "section": "Data leakage",
-    "text": "Data leakage\nThe symptom: your cross-validation score is suspiciously high. The cause: information from the test set has leaked into training.\nCommon sources:\n\nTarget leakage: a feature that is, or trivially derives from, the target. E.g., including insurance_claim_approved as a feature when predicting claim_filed — the second implies the first.\nFeature-engineering leakage: fitting StandardScaler on the full dataset before splitting. The scaler has seen the test set. Fit inside the pipeline, inside the CV fold.\nTime leakage: random-shuffling time-series data. Future info in training.\nGroup leakage: the same patient’s visits in both train and test. The model memorises the patient, not the disease.\n\n\n\n\n\n\n\nTipRule of thumb\n\n\n\nIf your pipeline includes anything that touches the full dataset before the split, suspect leakage.",
+    "section": "",
+    "text": "By the end of this page you’ll be able to:\n\nName the five main forms of data leakage, state the diagnostic for each, and know the fix.\nExplain why 99% accuracy on a 99:1 imbalance is uninformative, and pick the right metric and sampling strategy instead.\nDistinguish covariate shift from concept drift from label shift, and run the right test for each.\nRecognise when a model has learned a spurious shortcut and know how to probe it.\nUnderstand the basic fairness trade-off between demographic parity and equalised odds, and why no model can satisfy both simultaneously except in degenerate cases.\n\nEverything in this lecture is downstream of one principle: your validation score is only as honest as the strongest guarantee you can make that the model has not already seen — directly or indirectly — the information you are testing it on.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -556,11 +712,11 @@
     ]
   },
   {
-    "objectID": "lectures/05-pitfalls.html#selection-bias-in-evaluation",
-    "href": "lectures/05-pitfalls.html#selection-bias-in-evaluation",
+    "objectID": "lectures/05-pitfalls.html#data-leakage-five-forms",
+    "href": "lectures/05-pitfalls.html#data-leakage-five-forms",
     "title": "5 · Pitfalls",
-    "section": "Selection bias in evaluation",
-    "text": "Selection bias in evaluation\nYou tried 50 models on the same held-out set and picked the best one. That best score is biased upward — multiple testing. Use a separate validation set for model selection, a held-out test set for the final number.",
+    "section": "Data leakage — five forms",
+    "text": "Data leakage — five forms\nLeakage is the catastrophic failure mode of applied ML. The symptom is always the same: cross-validation score is suspiciously good; deployment score is bad or worse. The cause is almost always one of these five.\n\n1. Pre-processing leakage\nWhat it is. Fitting a pre-processing step on the full dataset before splitting into train and validation. The scaler, imputer, or encoder has seen validation statistics.\nDiagnostic. Audit every call to .fit() or .fit_transform() in your pipeline. If any of them operates on data that includes both train and validation rows, you have leakage. A subtle case: fitting StandardScaler on the training rows is fine; fitting it on the training rows after an oversampler has already duplicated some rows affects the mean and variance estimates in a leaky way if the oversampler ran on the full dataset.\nFix. Wrap every pre-processing step in a scikit-learn Pipeline so it is re-fit inside each CV fold. Use ColumnTransformer for heterogeneous columns.\n# Treating this as: library-style example code. Rigor calibrated accordingly.\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.ensemble import GradientBoostingClassifier\n\nnumeric_cols = [\"age\", \"income\", \"credit_score\"]\ncategorical_cols = [\"region\", \"product_type\"]\n\npreproc = ColumnTransformer([\n    (\"num\", Pipeline([\n        (\"impute\", SimpleImputer(strategy=\"median\")),\n        (\"scale\", StandardScaler()),\n    ]), numeric_cols),\n    (\"cat\", OneHotEncoder(handle_unknown=\"ignore\"), categorical_cols),\n])\n\npipe = Pipeline([(\"preproc\", preproc), (\"clf\", GradientBoostingClassifier())])\n# Now cross_val_score(pipe, ...) refits preproc per fold — no leakage.\n\n\n2. Target leakage\nWhat it is. A feature that is the target, or that is derived from the target, or that is only knowable once the outcome has occurred. The classic example: including claim_approved_date as a feature when predicting claim_filed — the date is NaN for unfiled claims.\nDiagnostic. For each feature, ask three questions. (a) Would this feature be available at the time I need to make the prediction? (b) Is this feature computable from the target directly? (c) Is this feature’s presence or absence a signal about the target? Single-feature AUC near 1.0 is a near-certain target-leakage signature — no real feature is that predictive.\nfrom sklearn.metrics import roc_auc_score\nfrom sklearn.linear_model import LogisticRegression\n\n# One-variable sanity: fit on each feature alone, flag the ones that solve the task.\nsuspicious = []\nfor col in X.columns:\n    model = LogisticRegression(max_iter=1000)\n    model.fit(X[[col]].fillna(X[col].median()), y)\n    auc = roc_auc_score(y, model.predict_proba(X[[col]].fillna(X[col].median()))[:, 1])\n    if auc &gt; 0.95:\n        suspicious.append((col, auc))\nprint(\"Suspiciously predictive single features:\", suspicious)\nFix. Drop the offending feature. If the leaky information is genuinely available at prediction time and you want to use it, redefine the prediction task so it’s a legitimate use of that information.\n\n\n3. Temporal leakage\nWhat it is. Random splitting of time-indexed data, so training rows from the future are used to predict validation rows from the past.\nDiagnostic. If there is any time column, inspect the min/max timestamp in each fold. For a random k-fold split, they overlap massively. For a correct time split, each fold’s validation rows have timestamps strictly after that fold’s training rows.\nfrom sklearn.model_selection import TimeSeriesSplit\n\ntss = TimeSeriesSplit(n_splits=5)\nfor i, (tr, va) in enumerate(tss.split(X)):\n    print(f\"Fold {i}: train max={timestamps[tr].max()}, val min={timestamps[va].min()}\")\nA second subtlety: features computed as moving averages or lagged aggregates can straddle the fold boundary. If feature x_t uses y_{t-1}, \\ldots, y_{t-k}, there must be a gap of at least k steps between the training and validation windows. Scikit-learn’s TimeSeriesSplit exposes a gap argument for exactly this.\nFix. TimeSeriesSplit with the right gap; and refit any time-sensitive feature engineering (rolling means, lagged encodings) inside the training window of each fold.\n\n\n4. Group leakage\nWhat it is. Multiple rows share a hidden identifier — patient, user, store, trip, conversation — and random splits put rows from the same group in both train and validation. The model learns the group identifier, not the underlying pattern.\nDiagnostic. For any column that could be an identifier (patient_id, user_id, device_id), count the number of rows per unique value. If some values appear in many rows, that column is probably a group. Check whether GroupKFold with that column gives a materially worse CV score than plain KFold. If it does, you had leakage.\nfrom sklearn.model_selection import KFold, GroupKFold, cross_val_score\n\nkf_scores = cross_val_score(pipe, X, y, cv=KFold(5, shuffle=True, random_state=0))\ngkf_scores = cross_val_score(pipe, X, y, cv=GroupKFold(5), groups=patient_id)\nprint(f\"IID k-fold: {kf_scores.mean():.3f}\")\nprint(f\"GroupKFold: {gkf_scores.mean():.3f}\")\n# A big drop between these is diagnostic of group leakage under the IID split.\nFix. GroupKFold (or StratifiedGroupKFold when you also need class balance) on the correct grouping column.\n\n\n5. Duplicate rows\nWhat it is. The same (or near-identical) row appearing in both train and validation. The duplicates may come from the data pipeline (two joins producing the same row), from augmentation applied before splitting, or from natural near-duplicates in text/image datasets (the LAION near-dup analyses document how pervasive this is).\nDiagnostic. Deduplicate exactly, then on hashed fingerprints, then on nearest-neighbour distance for continuous features. Count the duplicates and inspect which rows were duplicated; often the duplication reveals a bug in upstream processing.\nimport pandas as pd\n\nn_before = len(df)\ndf = df.drop_duplicates()\nn_after = len(df)\nprint(f\"Dropped {n_before - n_after} exact duplicates\")\n\n# For near-duplicates on numeric features, hash on rounded values first\ndf[\"_fp\"] = pd.util.hash_pandas_object(df[numeric_cols].round(3))\nnear_dup = df.groupby(\"_fp\").filter(lambda g: len(g) &gt; 1)\nFix. Deduplicate before splitting. If duplicates are legitimate (repeated purchases of the same item by different users), keep them but make sure your splitter understands they are different units.\n\n\nThe pipeline leakage audit\nOnce your pipeline is non-trivial, run this short checklist before trusting any number:\n\nIs every .fit() call on training-fold data only?\nFor each feature, could it have been computed at the moment the target was unknown?\nFor time-series data: does every training timestamp precede every validation timestamp for that fold?\nAre there any hidden group identifiers that random folds would scatter across train and validation?\nHave you deduplicated?\n\nA pipeline that passes all five is not guaranteed leak-free — but almost every leakage bug I have seen in practice is one of those five.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -568,11 +724,11 @@
     ]
   },
   {
-    "objectID": "lectures/05-pitfalls.html#overfitting-via-hyperparameter-search",
-    "href": "lectures/05-pitfalls.html#overfitting-via-hyperparameter-search",
+    "objectID": "lectures/05-pitfalls.html#class-imbalance",
+    "href": "lectures/05-pitfalls.html#class-imbalance",
     "title": "5 · Pitfalls",
-    "section": "Overfitting via hyperparameter search",
-    "text": "Overfitting via hyperparameter search\nGrid search on max_depth × learning_rate × n_estimators × subsample × ... can overfit the CV set itself. Mitigations: nested CV, hold out a final test set the search never touches, use random search with a budget.",
+    "section": "Class imbalance",
+    "text": "Class imbalance\nThe problem. Real-world positive rates are often small. Fraud is &lt; 1%. Rare disease is &lt; 0.1%. Clickthrough is 1–5%. On a 99:1 split, a classifier that predicts “no fraud” for every row achieves 99% accuracy. That number is useless — it does not distinguish a trained model from a constant one.\nWhat to use instead.\n\nReport precision, recall, F_1 for the minority class, not just averaged across classes. Scikit-learn’s classification_report gives you per-class numbers; look at them.\nReport AUC-PR alongside or instead of AUC-ROC. On imbalanced problems, AUC-ROC can be close to 1 even for a classifier with abysmal precision at usable recall, because the false-positive rate stays low simply from the volume of easy negatives.\nReport the confusion matrix at the operating threshold you would actually deploy.\n\nfrom sklearn.metrics import (\n    classification_report,\n    confusion_matrix,\n    average_precision_score,\n)\n\ny_pred = model.predict(X_val)\ny_score = model.predict_proba(X_val)[:, 1]\n\nprint(confusion_matrix(y_val, y_pred))\nprint(classification_report(y_val, y_pred, digits=3))\nprint(f\"AUC-PR: {average_precision_score(y_val, y_score):.3f}\")\nFixes.\n\nCost-sensitive loss. Weight the minority class higher in the loss. Scikit-learn’s class_weight=\"balanced\" (or an explicit dictionary) adjusts the per-row loss inversely to class frequency. Most of the classifier zoo supports it — logistic regression, random forest, SVM, HistGradientBoosting. This is typically the first thing to try.\nThreshold adjustment. The default 0.5 threshold is an argmax over equal costs. If your costs are unequal — a missed fraud is 10x worse than a false alert — pick the threshold on validation data that minimises actual cost. The ROC curve plus cost ratio gives you the right cut point.\nResampling. Oversample the minority (random oversampling, SMOTE for synthetic interpolations) or undersample the majority. Always inside the CV fold, never on the full dataset; imbalanced-learn’s imblearn.pipeline.Pipeline is designed for this. Resampling is often a lateral move — it changes the base rate the model sees without adding information. Try class weighting first.\nAnomaly-detection framing. When positives are extremely rare (&lt; 0.1%) and heterogeneous, treating positives as outliers from a model of the negative distribution (one-class SVM, isolation forest, autoencoder reconstruction error) can beat supervised classification.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -584,7 +740,7 @@
     "href": "lectures/05-pitfalls.html#distribution-shift",
     "title": "5 · Pitfalls",
     "section": "Distribution shift",
-    "text": "Distribution shift\nThe deployed model sees a different distribution than the training data (seasonal, demographic, adversarial). Symptoms are gradual accuracy decay. Detection: monitor feature distributions and prediction confidence in production — see MLOps for how.",
+    "text": "Distribution shift\nThe training distribution and the deployment distribution are not the same. This is the rule, not the exception. Three canonical forms:\nCovariate shift. p_{\\text{train}}(x) \\ne p_{\\text{deploy}}(x) but p(y \\mid x) is unchanged. The world’s feature distribution moved, but the underlying relationship is stable. Example: a credit model trained on 2019 income distributions deployed in 2022.\nConcept drift. p(y \\mid x) changes. The relationship itself evolved. Example: a spam classifier where adversaries adapt phrasing to evade the model.\nLabel shift. p_{\\text{train}}(y) \\ne p_{\\text{deploy}}(y) but p(x \\mid y) is unchanged. The prevalence changed. Example: a diagnostic model trained on hospitalised patients deployed in primary care.\nDetection.\n\nFor covariate shift: run a two-sample test on each feature between training and recent production samples. Kolmogorov-Smirnov for continuous features, chi-square for categorical. Correct for multiple comparisons. Monitor these continually in production.\nFor concept drift: you need labels. Monitor loss on a stream of recently-labelled production data. If it drifts up while feature distributions look stable, that is concept drift.\nFor label shift: monitor the predicted-positive rate over time, compared to a held-out measurement of the true positive rate when you can get it.\n\nfrom scipy.stats import ks_2samp\n\nfor col in X.columns:\n    stat, p = ks_2samp(X_train[col].dropna(), X_production[col].dropna())\n    if p &lt; 0.001:\n        print(f\"Feature '{col}' shifted: KS={stat:.3f}, p={p:.2e}\")\nResponse. Retrain on recent data. Weight training examples by w(x) = p_{\\text{deploy}}(x) / p_{\\text{train}}(x) (importance reweighting; estimate the ratio with a classifier that distinguishes recent from training data). For concept drift, periodic retraining on a sliding window is the simplest viable approach; more sophisticated approaches (online learning, change-point detection) are warranted only when the drift rate justifies the complexity.\nSee MLOps resources for monitoring infrastructure once you have detection working.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -592,11 +748,59 @@
     ]
   },
   {
-    "objectID": "lectures/05-pitfalls.html#confounders-and-causality",
-    "href": "lectures/05-pitfalls.html#confounders-and-causality",
+    "objectID": "lectures/05-pitfalls.html#overfitting-to-the-leaderboard",
+    "href": "lectures/05-pitfalls.html#overfitting-to-the-leaderboard",
     "title": "5 · Pitfalls",
-    "section": "Confounders and causality",
-    "text": "Confounders and causality\nCorrelation ≠ causation. A predictor that boosts cross-validation performance can be a confounder (e.g., hospital ID in a diagnosis model — it picks up which hospital, not what condition). If you plan to intervene on the predictions, you need a causal story, not a correlation.",
+    "section": "Overfitting to the leaderboard",
+    "text": "Overfitting to the leaderboard\nThe problem. Hyperparameter search, feature selection, model selection — any iterated process that uses the same validation set to pick the best configuration — produces a reported number that is optimistically biased. With 100 configurations tested on a CV set with per-fold noise of 1%, the best-looking configuration is systematically better than average by roughly 2% on that set and roughly 0% on fresh data. This is the multiple-testing problem in disguise.\nDwork et al. (2015, “The reusable holdout”) formalises the information-theoretic bound on how many times you can re-use a validation set before the reported score diverges from the true score. The number is smaller than people assume.\nFix.\n\nNested CV for honest reporting (see Lecture 4).\nHeld-out test set that is touched once. The purpose is to produce one honest number; using it iteratively defeats the purpose.\nPre-register hyperparameters when stakes are high (clinical trials, regulated settings). Decide the search space and selection rule before seeing the data.\nRandom search or Bayesian optimisation with a budget. Fewer configurations tested, less selection bias.\nHonest confidence intervals. If your 5-fold CV mean is 0.85 and the std is 0.03, your 95% interval is roughly 0.85 ± 0.04. A 0.001 “win” on the leaderboard is noise.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#spurious-correlations-the-shortcut-problem",
+    "href": "lectures/05-pitfalls.html#spurious-correlations-the-shortcut-problem",
+    "title": "5 · Pitfalls",
+    "section": "Spurious correlations — the shortcut problem",
+    "text": "Spurious correlations — the shortcut problem\nThe problem. The model achieves high accuracy by exploiting a feature that correlates with the target in training but doesn’t cause the target and won’t be stable at deployment. The image classifier that identifies “horse” from the copyright watermark in the Pascal VOC corner (Lapuschkin et al. 2019); the pneumonia detector that reads the hospital’s X-ray machine metadata rather than the lung image (Zech et al. 2018); the “Clever Hans” phenomenon generally.\nDiagnostic.\n\nPermutation importance (sklearn.inspection.permutation_importance) on a held-out set. Rank features by how much performance drops when each is shuffled. A feature that contributes much more than domain knowledge suggests warrants investigation.\nSHAP values (shap.TreeExplainer for tree ensembles; shap.LinearExplainer for linear models). Plot the local attributions for a few confident predictions. If the model is relying on features that shouldn’t matter, this usually shows up.\nDeliberate distribution-shift tests. Construct an evaluation set where the spurious correlation is broken — different hospital, different time period, different demographic subset — and test there. If performance collapses, the model was relying on the spurious feature.\nGroup-wise performance breakdown. If accuracy on subgroup A is 95% and on subgroup B is 60%, the model is probably exploiting a feature that distinguishes A from B rather than modelling the task.\n\nfrom sklearn.inspection import permutation_importance\n\nr = permutation_importance(\n    model, X_val, y_val,\n    n_repeats=30, random_state=0, n_jobs=-1,\n)\n# r.importances_mean, r.importances_std — rank features by the drop in score when shuffled.\nFix. The honest fix is to rebuild the features so the shortcut is not available, or to collect training data that breaks the spurious correlation. The dishonest fix — adding a regulariser that penalises reliance on the suspect feature — sometimes works but should be viewed as a stopgap. Geirhos et al. (2020, “Shortcut learning in deep neural networks”) is the canonical survey of the problem.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#fairness-pitfalls",
+    "href": "lectures/05-pitfalls.html#fairness-pitfalls",
+    "title": "5 · Pitfalls",
+    "section": "Fairness pitfalls",
+    "text": "Fairness pitfalls\nA brief treatment — the full topic is a course of its own. The key points a practitioner should know:\nA model can be discriminatory even without a protected attribute as a feature. Proxy variables — zip code, name, purchase history, device type — can encode race, gender, or age with high fidelity. Removing the protected attribute does not remove the bias; it hides it.\nFairness criteria are mutually incompatible in general. The three most-discussed notions:\n\nDemographic parity: \\Pr(\\hat Y = 1 \\mid A = 0) = \\Pr(\\hat Y = 1 \\mid A = 1), where A is the protected attribute. Equal selection rates.\nEqualised odds: \\Pr(\\hat Y = 1 \\mid Y = y, A = 0) = \\Pr(\\hat Y = 1 \\mid Y = y, A = 1) for both y = 0 and y = 1. Equal true-positive and false-positive rates across groups.\nCalibration within groups: \\Pr(Y = 1 \\mid \\hat p, A = 0) = \\Pr(Y = 1 \\mid \\hat p, A = 1) = \\hat p. The predicted probability means the same thing in each group.\n\nChouldechova (2017) and Kleinberg, Mullainathan & Raghavan (2017) proved that except in the degenerate case where the base rates are equal across groups or the classifier is perfect, you cannot simultaneously achieve equalised odds and calibration within groups. Picking a fairness criterion is a policy choice; a model cannot satisfy all reasonable definitions at once.\nPractical implications.\n\nDecide the fairness criterion with the stakeholders before model training, not after. Different criteria imply different policy stances.\nMeasure performance per protected subgroup, not just in aggregate. A model with 90% accuracy overall can be 95% in group A and 60% in group B.\nAudit features for proxy relationships with protected attributes. If a feature’s single-variable correlation with race or gender is high, its use needs justification.\nDocument the trade-offs explicitly. The Barocas-Hardt-Narayanan textbook (Fairness and Machine Learning, 2019, free at https://fairmlbook.org/) is the practitioner reference.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#a-closing-note",
+    "href": "lectures/05-pitfalls.html#a-closing-note",
+    "title": "5 · Pitfalls",
+    "section": "A closing note",
+    "text": "A closing note\nEverything in this lecture reduces to one discipline: before trusting a number, enumerate the ways it could be wrong, and run the diagnostic that catches each one. The cost of this discipline is a few hours per project. The cost of skipping it is deploying a model that works on the dashboard and fails in the world — which, in most organisations, is also the cost of losing trust in ML as a function.",
+    "crumbs": [
+      "Overview",
+      "Lectures",
+      "5 · Pitfalls"
+    ]
+  },
+  {
+    "objectID": "lectures/05-pitfalls.html#references",
+    "href": "lectures/05-pitfalls.html#references",
+    "title": "5 · Pitfalls",
+    "section": "References",
+    "text": "References\n\nHastie, Tibshirani & Friedman. The Elements of Statistical Learning, 2nd ed. Springer, 2009. Free PDF: https://hastie.su.domains/ElemStatLearn/.\nJames, Witten, Hastie, Tibshirani. An Introduction to Statistical Learning. Free: https://www.statlearning.com/.\nMolnar, C. Interpretable Machine Learning, 2nd ed., 2022. Free: https://christophm.github.io/interpretable-ml-book/. Chapters on permutation importance, SHAP, and partial dependence are the practitioner reference.\nKaufman, S., Rosset, S., Perlich, C. “Leakage in data mining: Formulation, detection, and avoidance.” KDD 2011 / ACM TKDD 6(4), 2012. The canonical paper on leakage.\nDwork, C., Feldman, V., Hardt, M., Pitassi, T., Reingold, O., Roth, A. “The reusable holdout: Preserving validity in adaptive data analysis.” Science, 349(6248):636–638, 2015.\nCawley, G. C. & Talbot, N. L. C. “On over-fitting in model selection and subsequent selection bias in performance evaluation.” JMLR 11:2079–2107, 2010.\nLapuschkin, S. et al. “Unmasking Clever Hans predictors and assessing what machines really learn.” Nature Communications, 10:1096, 2019.\nZech, J. R. et al. “Variable generalization performance of a deep learning model to detect pneumonia in chest radiographs: A cross-sectional study.” PLOS Medicine, 15(11):e1002683, 2018.\nGeirhos, R. et al. “Shortcut learning in deep neural networks.” Nature Machine Intelligence, 2:665–673, 2020.\nChouldechova, A. “Fair prediction with disparate impact: A study of bias in recidivism prediction instruments.” Big Data, 5(2):153–163, 2017.\nKleinberg, J., Mullainathan, S., Raghavan, M. “Inherent trade-offs in the fair determination of risk scores.” ITCS 2017, arXiv:1609.05807.\nBarocas, S., Hardt, M., Narayanan, A. Fairness and Machine Learning. 2019. Free: https://fairmlbook.org/.\nSaito, T. & Rehmsmeier, M. “The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets.” PLOS ONE, 10(3):e0118432, 2015.\nscikit-learn documentation. Pipelines: https://scikit-learn.org/stable/modules/compose.html. Inspection: https://scikit-learn.org/stable/modules/permutation_importance.html. Imbalanced data: https://scikit-learn.org/stable/modules/classes.html#module-sklearn.utils.class_weight.",
     "crumbs": [
       "Overview",
       "Lectures",
@@ -608,7 +812,7 @@
     "href": "lectures/05-pitfalls.html#next",
     "title": "5 · Pitfalls",
     "section": "Next",
-    "text": "Next\nReturn to course home · or try Lab 1 · First classifier",
+    "text": "Next\nReturn to the course home, or work through Lab 1 · First classifier to see the full discipline applied end-to-end on a real dataset.",
     "crumbs": [
       "Overview",
       "Lectures",

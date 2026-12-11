@@ -6,6 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
+<meta name="description" content="How to produce a model performance number that generalises: cross-validation strategies for the structure in your data, metrics that match the decision cost, calibration diagnostics, and nested CV for honest hyperparameter selection.">
 
 <title>4 · Honest evaluation – Machine Learning — AIRINA Labs</title>
 <style>
@@ -535,10 +536,18 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#the-one-rule" id="toc-the-one-rule" class="nav-link active" data-scroll-target="#the-one-rule">The one rule</a></li>
-  <li><a href="#cross-validation-done-right" id="toc-cross-validation-done-right" class="nav-link" data-scroll-target="#cross-validation-done-right">Cross-validation done right</a></li>
-  <li><a href="#the-metric-matters" id="toc-the-metric-matters" class="nav-link" data-scroll-target="#the-metric-matters">The metric matters</a></li>
+  <li><a href="#what-youll-get-from-this-lecture" id="toc-what-youll-get-from-this-lecture" class="nav-link active" data-scroll-target="#what-youll-get-from-this-lecture">What you’ll get from this lecture</a></li>
+  <li><a href="#the-one-rule" id="toc-the-one-rule" class="nav-link" data-scroll-target="#the-one-rule">The one rule</a></li>
+  <li><a href="#train-validation-test-what-each-set-is-for" id="toc-train-validation-test-what-each-set-is-for" class="nav-link" data-scroll-target="#train-validation-test-what-each-set-is-for">Train / validation / test — what each set is for</a></li>
+  <li><a href="#cross-validation-picking-the-splitter" id="toc-cross-validation-picking-the-splitter" class="nav-link" data-scroll-target="#cross-validation-picking-the-splitter">Cross-validation — picking the splitter</a></li>
+  <li><a href="#doing-cross-validation-inside-a-pipeline-the-leakage-trap" id="toc-doing-cross-validation-inside-a-pipeline-the-leakage-trap" class="nav-link" data-scroll-target="#doing-cross-validation-inside-a-pipeline-the-leakage-trap">Doing cross-validation inside a pipeline — the leakage trap</a></li>
+  <li><a href="#classification-metrics" id="toc-classification-metrics" class="nav-link" data-scroll-target="#classification-metrics">Classification metrics</a></li>
+  <li><a href="#regression-metrics" id="toc-regression-metrics" class="nav-link" data-scroll-target="#regression-metrics">Regression metrics</a></li>
   <li><a href="#calibration" id="toc-calibration" class="nav-link" data-scroll-target="#calibration">Calibration</a></li>
+  <li><a href="#learning-curves-diagnosing-bias-vs-variance" id="toc-learning-curves-diagnosing-bias-vs-variance" class="nav-link" data-scroll-target="#learning-curves-diagnosing-bias-vs-variance">Learning curves — diagnosing bias vs variance</a></li>
+  <li><a href="#nested-cross-validation" id="toc-nested-cross-validation" class="nav-link" data-scroll-target="#nested-cross-validation">Nested cross-validation</a></li>
+  <li><a href="#diagnostics-reading-the-evaluation-output" id="toc-diagnostics-reading-the-evaluation-output" class="nav-link" data-scroll-target="#diagnostics-reading-the-evaluation-output">Diagnostics — reading the evaluation output</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   <li><a href="#next" id="toc-next" class="nav-link" data-scroll-target="#next">Next</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/AIRINA-Labs/machine-learning/edit/main/lectures/04-evaluation.qmd" class="toc-action"><i class="bi bi-github"></i>Edit this page</a></li><li><a href="https://github.com/AIRINA-Labs/machine-learning/issues/new" class="toc-action"><i class="bi empty"></i>Report an issue</a></li></ul></div></nav>
@@ -553,6 +562,11 @@ window.Quarto = {
 <p class="subtitle lead">Cross-validation, the right metric, calibration, confidence</p>
 </div>
 
+<div>
+  <div class="description">
+    How to produce a model performance number that generalises: cross-validation strategies for the structure in your data, metrics that match the decision cost, calibration diagnostics, and nested CV for honest hyperparameter selection.
+  </div>
+</div>
 
 
 <div class="quarto-title-meta">
@@ -567,92 +581,189 @@ window.Quarto = {
 </header>
 
 
-<div class="callout callout-style-default callout-warning callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-<span class="screen-reader-only">Warning</span>Status
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>Draft outline — full content to follow.</p>
-</div>
-</div>
+<section id="what-youll-get-from-this-lecture" class="level2">
+<h2 class="anchored" data-anchor-id="what-youll-get-from-this-lecture">What you’ll get from this lecture</h2>
+<p>By the end of this page you’ll be able to:</p>
+<ul>
+<li>Pick the right cross-validation splitter for the structure in your data (IID rows, grouped rows, time-ordered rows).</li>
+<li>Choose a metric that reflects the decision cost of your problem, and explain why accuracy on imbalanced data is uninformative.</li>
+<li>Diagnose whether a classifier’s predicted probabilities mean what they say, and recalibrate if not.</li>
+<li>Run a nested cross-validation so your reported performance isn’t optimistically biased by hyperparameter tuning on the same fold.</li>
+</ul>
+</section>
 <section id="the-one-rule" class="level2">
 <h2 class="anchored" data-anchor-id="the-one-rule">The one rule</h2>
-<p><strong>Any number you report should be computed on data the model has never seen</strong> — not during fitting, not during hyperparameter selection. Everything else is a variation on how you arrange your data to make that true.</p>
+<p><strong>Any number you report should be computed on data the model has never seen</strong> — not during fitting, not during feature engineering, not during hyperparameter selection, not during threshold tuning. Everything that follows is a rearrangement of your data designed to make that true.</p>
+<p>The failure mode this guards against is subtle: information from the “held-out” set leaks into training through pre-processing, feature engineering, or repeated evaluation. The reported number looks good; the deployment number is worse. Every pipeline decision in this lecture is motivated by preventing some version of that leak.</p>
 </section>
-<section id="cross-validation-done-right" class="level2">
-<h2 class="anchored" data-anchor-id="cross-validation-done-right">Cross-validation done right</h2>
+<section id="train-validation-test-what-each-set-is-for" class="level2">
+<h2 class="anchored" data-anchor-id="train-validation-test-what-each-set-is-for">Train / validation / test — what each set is for</h2>
+<p>Three disjoint partitions, three different jobs:</p>
 <ul>
-<li><strong>k-fold CV</strong> for most tabular problems (k=5 is the usual default).</li>
-<li><strong>Stratified k-fold</strong> for classification — preserves class ratios in each fold.</li>
-<li><strong>GroupKFold</strong> if your rows have natural groupings (patients, users, transactions by customer) — otherwise you leak.</li>
-<li><strong>TimeSeriesSplit</strong> if order matters — never shuffle time series.</li>
+<li><strong>Training set.</strong> The optimiser sees it. Gradients, splits, and parameter updates are computed on it.</li>
+<li><strong>Validation set.</strong> You see it. Hyperparameters, feature selection, early-stopping decisions, threshold calibration, model-architecture choices — anything a human (or a grid-search loop) adjusts between fitting runs — is evaluated here.</li>
+<li><strong>Test set.</strong> Neither the model nor you see it, until the very end, once, for a single reported number.</li>
 </ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> cross_val_score, StratifiedKFold</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>scores <span class="op">=</span> cross_val_score(</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    model, X, y,</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    cv<span class="op">=</span>StratifiedKFold(n_splits<span class="op">=</span><span class="dv">5</span>, shuffle<span class="op">=</span><span class="va">True</span>, random_state<span class="op">=</span><span class="dv">42</span>),</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    scoring<span class="op">=</span><span class="st">"roc_auc"</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"</span><span class="sc">{</span>scores<span class="sc">.</span>mean()<span class="sc">:.3f}</span><span class="ss"> ± </span><span class="sc">{</span>scores<span class="sc">.</span>std()<span class="sc">:.3f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The reason the validation and test sets must be separate is that every time you evaluate on a set and <em>act on the result</em>, you leak information into whatever you decide next. If you pick the hyperparameters that maximise validation AUC, the chosen configuration is optimistically biased on that same set — validation AUC overstates true generalisation. Cross-validation collapses train and validation into a single reuse of the data; the test set remains sacred.</p>
 </section>
-<section id="the-metric-matters" class="level2">
-<h2 class="anchored" data-anchor-id="the-metric-matters">The metric matters</h2>
-<p>Picking the wrong metric is how 90% of real ML projects fail.</p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Problem</th>
-<th>Default metric</th>
-<th>Why</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Balanced classification</td>
-<td>Accuracy or ROC-AUC</td>
-<td>Both reasonable</td>
-</tr>
-<tr class="even">
-<td><strong>Imbalanced</strong> classification</td>
-<td><strong>Precision-Recall AUC</strong></td>
-<td>ROC-AUC is deceptive on imbalance</td>
-</tr>
-<tr class="odd">
-<td>Regression, uniform error cost</td>
-<td>RMSE</td>
-<td>Symmetric penalties</td>
-</tr>
-<tr class="even">
-<td>Regression, outlier-heavy</td>
-<td>MAE</td>
-<td>Robust to outliers</td>
-</tr>
-<tr class="odd">
-<td>Ranking</td>
-<td>NDCG@k</td>
-<td>Position matters</td>
-</tr>
-</tbody>
-</table>
+<section id="cross-validation-picking-the-splitter" class="level2">
+<h2 class="anchored" data-anchor-id="cross-validation-picking-the-splitter">Cross-validation — picking the splitter</h2>
+<p><strong>K-fold.</strong> Partition the data into <span class="math inline">k</span> equal folds; for each fold, train on the other <span class="math inline">k-1</span>, evaluate on the held-out fold, average. <span class="math inline">k = 5</span> or <span class="math inline">k = 10</span> is the usual default. The expected training-set size is <span class="math inline">n(1 - 1/k)</span>, so the bias of each fold estimate is small. Variance comes from the fold-to-fold disagreement, which is what the <span class="math inline">\pm \text{std}</span> summary reports.</p>
+<p><strong>Stratified k-fold.</strong> For classification, preserve the class proportions in each fold. Without stratification, random folds on a 95/5 split can easily produce a fold with no minority-class examples, which breaks metric computation and produces misleadingly variable estimates. Scikit-learn’s <code>cross_val_score</code> uses stratified k-fold automatically for classifiers.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> StratifiedKFold, cross_val_score</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.ensemble <span class="im">import</span> RandomForestClassifier</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>rf <span class="op">=</span> RandomForestClassifier(n_estimators<span class="op">=</span><span class="dv">300</span>, random_state<span class="op">=</span><span class="dv">0</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>cv <span class="op">=</span> StratifiedKFold(n_splits<span class="op">=</span><span class="dv">5</span>, shuffle<span class="op">=</span><span class="va">True</span>, random_state<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>scores <span class="op">=</span> cross_val_score(rf, X, y, cv<span class="op">=</span>cv, scoring<span class="op">=</span><span class="st">"roc_auc"</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"AUC: </span><span class="sc">{</span>scores<span class="sc">.</span>mean()<span class="sc">:.3f}</span><span class="ss"> ± </span><span class="sc">{</span>scores<span class="sc">.</span>std()<span class="sc">:.3f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>Group k-fold.</strong> When rows share a hidden identifier — multiple visits per patient, multiple sessions per user, multiple timestamps per trip — random folds put the same group in both train and validation. The model learns to recognise the group (patient id, user id) rather than the underlying signal; CV score is wildly optimistic. <code>GroupKFold</code> guarantees that all rows from a given group are in a single fold.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> GroupKFold, cross_val_score</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>gkf <span class="op">=</span> GroupKFold(n_splits<span class="op">=</span><span class="dv">5</span>)</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>scores <span class="op">=</span> cross_val_score(rf, X, y, groups<span class="op">=</span>patient_id, cv<span class="op">=</span>gkf, scoring<span class="op">=</span><span class="st">"roc_auc"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>If you don’t know the grouping structure, ask: <em>Are there any columns in my data that identify a reusable unit — a person, a device, a store, a session?</em> If yes, that column is probably the group.</p>
+<p><strong>Time-series split.</strong> If order matters — the model will be deployed to predict the future from the past — random folds are a lie. Future information leaks into training. <code>TimeSeriesSplit</code> produces nested expanding or sliding windows: fold 1 trains on <span class="math inline">[0, t_1]</span> and validates on <span class="math inline">[t_1, t_2]</span>; fold 2 trains on <span class="math inline">[0, t_2]</span> and validates on <span class="math inline">[t_2, t_3]</span>; and so on. The fold estimates are no longer identically distributed (later folds have more training data), but the splitter respects the arrow of time, which is the thing that matters.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> TimeSeriesSplit</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>tss <span class="op">=</span> TimeSeriesSplit(n_splits<span class="op">=</span><span class="dv">5</span>, test_size<span class="op">=</span><span class="va">None</span>, gap<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># If features depend on recent windows (e.g. 7-day moving averages), set gap &gt;= window length</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>Leave-one-out.</strong> <span class="math inline">k = n</span>. Low bias (each fold trains on <span class="math inline">n-1</span> rows, almost identical to training on all <span class="math inline">n</span>), high variance of the mean estimate (the fold predictions are strongly correlated), and expensive. Usable on very small datasets where even k-fold throws away too much training data; almost never the right choice on anything above a few hundred rows.</p>
+</section>
+<section id="doing-cross-validation-inside-a-pipeline-the-leakage-trap" class="level2">
+<h2 class="anchored" data-anchor-id="doing-cross-validation-inside-a-pipeline-the-leakage-trap">Doing cross-validation inside a pipeline — the leakage trap</h2>
+<p>The most common pre-processing leak is scaling. Fitting <code>StandardScaler</code> on the full dataset before splitting lets the scaler see both train and validation statistics. The fix is to wrap pre-processing in a <code>Pipeline</code> so it is re-fit inside each fold:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.pipeline <span class="im">import</span> Pipeline</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.preprocessing <span class="im">import</span> StandardScaler</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.linear_model <span class="im">import</span> LogisticRegression</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>pipe <span class="op">=</span> Pipeline([</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"scaler"</span>, StandardScaler()),      <span class="co"># fit on train fold only</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"clf"</span>, LogisticRegression(max_iter<span class="op">=</span><span class="dv">1000</span>)),</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>])</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>scores <span class="op">=</span> cross_val_score(pipe, X, y, cv<span class="op">=</span><span class="dv">5</span>, scoring<span class="op">=</span><span class="st">"roc_auc"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The same rule applies to imputation, encoding, feature selection, PCA, and oversampling (<code>SMOTE</code> inside a fold, not before). Anything that touches the target or the data distribution must be re-fit per fold.</p>
+</section>
+<section id="classification-metrics" class="level2">
+<h2 class="anchored" data-anchor-id="classification-metrics">Classification metrics</h2>
+<p>Picking the wrong metric is how most real ML projects fail — not because the model is bad, but because the number being optimised doesn’t match the decision cost.</p>
+<p><strong>Confusion matrix.</strong> All classification metrics derive from four counts on a binary problem: true positives (TP), false positives (FP), true negatives (TN), false negatives (FN). Every reasonable classification report starts here.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.metrics <span class="im">import</span> confusion_matrix, classification_report</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>y_pred <span class="op">=</span> pipe.predict(X_val)</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(confusion_matrix(y_val, y_pred))</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(classification_report(y_val, y_pred, digits<span class="op">=</span><span class="dv">3</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>Accuracy.</strong> <span class="math inline">(TP + TN) / n</span>. Fine when classes are balanced and false positives cost the same as false negatives. Nearly useless when they aren’t — a classifier that predicts the majority class achieves 99% accuracy on a 99:1 split while being useless.</p>
+<p><strong>Precision and recall.</strong></p>
+<p><span class="math display">
+\text{precision} = \frac{TP}{TP + FP}, \qquad \text{recall} = \frac{TP}{TP + FN}.
+</span></p>
+<p>Precision answers “of the predicted positives, how many are real?”; recall answers “of the real positives, how many did we catch?” These are the relevant quantities whenever you can set a decision threshold and the two error types have different costs: spam filtering wants high precision (don’t junk legitimate mail), cancer screening wants high recall (don’t miss a case).</p>
+<p><strong>F1 and <span class="math inline">F_\beta</span>.</strong> The <span class="math inline">F_\beta</span> score is the weighted harmonic mean of precision and recall:</p>
+<p><span class="math display">
+F_\beta = (1 + \beta^2) \cdot \frac{\text{precision} \cdot \text{recall}}{\beta^2 \cdot \text{precision} + \text{recall}}.
+</span></p>
+<p><span class="math inline">F_1</span> (<span class="math inline">\beta = 1</span>) weights them equally; <span class="math inline">F_2</span> emphasises recall; <span class="math inline">F_{0.5}</span> emphasises precision. Report <span class="math inline">F_1</span> when you need a single summary and precision and recall are equally costly; pick <span class="math inline">\beta</span> to match the actual cost ratio otherwise.</p>
+<p><strong>ROC-AUC.</strong> The receiver-operating-characteristic curve plots true-positive rate against false-positive rate as the decision threshold sweeps from <span class="math inline">-\infty</span> to <span class="math inline">+\infty</span>. The area under this curve has a direct probabilistic interpretation: if you draw one positive and one negative example independently, AUC-ROC is the probability that the classifier ranks the positive higher than the negative. So AUC-ROC = 0.5 is random; 1.0 is perfect; 0.8 means a positive beats a negative 80% of the time.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.metrics <span class="im">import</span> RocCurveDisplay, roc_auc_score</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>y_score <span class="op">=</span> pipe.predict_proba(X_val)[:, <span class="dv">1</span>]</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"ROC-AUC: </span><span class="sc">{</span>roc_auc_score(y_val, y_score)<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>RocCurveDisplay.from_predictions(y_val, y_score)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>AUC-PR</strong> (precision-recall curve). For imbalanced problems, ROC-AUC is misleading because the false-positive rate (<span class="math inline">FP / (FP + TN)</span>) stays small even for a terrible classifier — the denominator is dominated by the easy negatives. The precision-recall curve has precision on the y-axis, which <em>is</em> sensitive to false-positive volume relative to true positives. If your positive-class prevalence is below roughly 10%, report AUC-PR alongside or instead of AUC-ROC.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.metrics <span class="im">import</span> PrecisionRecallDisplay, average_precision_score</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"AUC-PR: </span><span class="sc">{</span>average_precision_score(y_val, y_score)<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>PrecisionRecallDisplay.from_predictions(y_val, y_score)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>See Saito &amp; Rehmsmeier, “The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets” (<em>PLOS ONE</em>, 2015) for the empirical argument.</p>
+</section>
+<section id="regression-metrics" class="level2">
+<h2 class="anchored" data-anchor-id="regression-metrics">Regression metrics</h2>
+<p><strong>MSE and RMSE.</strong> <span class="math inline">\text{MSE} = \tfrac{1}{n} \sum (y_i - \hat y_i)^2</span>; <span class="math inline">\text{RMSE} = \sqrt{\text{MSE}}</span>. The RMSE is in the units of <span class="math inline">y</span> and penalises large errors more than small ones — reasonable when outliers are errors you care about catching. Sensitive to outliers; a single egregious prediction can dominate.</p>
+<p><strong>MAE.</strong> <span class="math inline">\tfrac{1}{n} \sum |y_i - \hat y_i|</span>. Robust to outliers, interpretable in the units of <span class="math inline">y</span>, but harder to optimise (non-smooth at zero).</p>
+<p><strong>MAPE.</strong> <span class="math inline">\tfrac{1}{n} \sum |y_i - \hat y_i| / |y_i|</span>. Dangerous. Divides by the target; explodes when <span class="math inline">y_i</span> is near zero; asymmetric (over-predictions and under-predictions have different sensitivities). Prefer symmetric MAPE (sMAPE) or a log-transform of <span class="math inline">y</span> plus RMSE on the log scale.</p>
+<p><strong><span class="math inline">R^2</span>.</strong> <span class="math inline">1 - \text{SS}_{\text{res}} / \text{SS}_{\text{tot}}</span>. The fraction of target variance explained. On a held-out set <span class="math inline">R^2</span> can be negative — if your model is worse than predicting the mean, which is a useful signal in itself. Adjusted <span class="math inline">R^2</span> (<span class="math inline">1 - (1 - R^2)(n - 1)/(n - p - 1)</span>) penalises added features; mostly useful in classical linear regression where you’re deciding whether a feature earns its degree of freedom.</p>
+<p>Pick RMSE as your default for regression unless outliers are already understood and you have a reason to down-weight them; pick MAE when the median is the right summary. Never report MAPE on a dataset that includes small-magnitude targets.</p>
 </section>
 <section id="calibration" class="level2">
 <h2 class="anchored" data-anchor-id="calibration">Calibration</h2>
-<p>A model predicting <span class="math inline">P(Y=1 \mid X) = 0.9</span> should be right 90% of the time <em>among the examples it predicts 0.9 for</em>. If not, the probabilities don’t mean what they say. This matters more than people realise.</p>
-<p>Check it with a reliability diagram; fix it with <code>sklearn.calibration.CalibratedClassifierCV</code>.</p>
+<p>A classifier producing <span class="math inline">\hat p(x) = 0.9</span> should be right about 90% of the time <strong>among the examples for which it predicts 0.9</strong>. If that fails, the predicted probabilities don’t mean what they say — they are rank-order scores dressed up as probabilities. This matters whenever a downstream decision uses the probability as an input: thresholding at a target false-positive rate, cost-weighted routing, expected-value calculations.</p>
+<p><strong>Reliability diagram.</strong> Bin the predicted probabilities (say into deciles); plot the mean predicted probability in each bin against the empirical positive rate. A well-calibrated classifier lies on the diagonal.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.calibration <span class="im">import</span> CalibrationDisplay</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>CalibrationDisplay.from_predictions(y_val, y_score, n_bins<span class="op">=</span><span class="dv">10</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><strong>Brier score.</strong> <span class="math inline">\tfrac{1}{n} \sum (\hat p_i - y_i)^2</span> with <span class="math inline">y_i \in \{0, 1\}</span>. A proper scoring rule — it rewards both discrimination and calibration simultaneously. Decomposes into reliability (calibration gap) + resolution (discrimination) + uncertainty (irreducible). Report alongside AUC when calibration matters.</p>
+<p><strong>When to recalibrate.</strong> Tree ensembles (especially random forests) and max-margin classifiers (SVM) produce systematically miscalibrated probabilities — the random forest tends toward overconfidence near 0 and 1, SVM outputs aren’t probabilities at all. Logistic regression, gradient boosting with log-loss, and neural networks with log-softmax tend to be closer to calibrated out of the box but still benefit from a post-hoc calibrator.</p>
+<p>Two standard recalibrators, both fit on a held-out set:</p>
+<ul>
+<li><strong>Platt scaling</strong>: fit a logistic regression on <span class="math inline">(\hat p_i, y_i)</span>. Two parameters. Appropriate when the miscalibration is close to a sigmoid distortion — typical for SVM.</li>
+<li><strong>Isotonic regression</strong>: fit a non-parametric monotone function. More flexible, needs more data (a few hundred examples minimum) to avoid overfitting the calibration curve.</li>
+</ul>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.calibration <span class="im">import</span> CalibratedClassifierCV</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="co"># cv=5 means re-fit the base model on 4 folds, calibrator on the 5th, and average.</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>cal <span class="op">=</span> CalibratedClassifierCV(pipe, method<span class="op">=</span><span class="st">"isotonic"</span>, cv<span class="op">=</span><span class="dv">5</span>)</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>cal.fit(X_train, y_train)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="learning-curves-diagnosing-bias-vs-variance" class="level2">
+<h2 class="anchored" data-anchor-id="learning-curves-diagnosing-bias-vs-variance">Learning curves — diagnosing bias vs variance</h2>
+<p>A learning curve plots training score and validation score as a function of training-set size. The shape tells you whether the model is bias-limited or variance-limited:</p>
+<ul>
+<li><strong>High bias</strong> (underfitting): train and validation curves meet at a low score. Both are bad, together. Adding data doesn’t help. The fix is a more flexible model or better features.</li>
+<li><strong>High variance</strong> (overfitting): large gap between high training score and low validation score. Validation improves as training size grows. More data helps; so does regularisation, more training examples per hyperparameter degree of freedom, and simpler model classes.</li>
+</ul>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> learning_curve</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>sizes, train_scores, val_scores <span class="op">=</span> learning_curve(</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>    pipe, X, y,</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    train_sizes<span class="op">=</span>np.linspace(<span class="fl">0.1</span>, <span class="fl">1.0</span>, <span class="dv">10</span>),</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>    cv<span class="op">=</span><span class="dv">5</span>, scoring<span class="op">=</span><span class="st">"roc_auc"</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>, random_state<span class="op">=</span><span class="dv">0</span>,</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Plot train_scores.mean(axis=1) and val_scores.mean(axis=1) vs sizes</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>This diagnostic is cheap, almost always skipped, and the single most informative plot you can make before deciding where to invest effort next.</p>
+</section>
+<section id="nested-cross-validation" class="level2">
+<h2 class="anchored" data-anchor-id="nested-cross-validation">Nested cross-validation</h2>
+<p>Here is the classic trap. You run a grid search across 100 hyperparameter configurations with 5-fold CV and report the best CV score. That score is biased upward — you picked the configuration that happened to look best on this particular set of folds, and “best of 100” on noisy estimates always looks better than the true expected performance. Cawley &amp; Talbot (“On over-fitting in model selection and subsequent selection bias in performance evaluation”, <em>JMLR</em> 2010) documents the bias in detail.</p>
+<p>The fix is nested CV. An outer k-fold loop produces the honest held-out estimates; inside each outer fold, an inner CV does the hyperparameter search on the training portion only. The outer fold’s test portion is never touched during selection.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> GridSearchCV, cross_val_score, StratifiedKFold</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>inner <span class="op">=</span> StratifiedKFold(n_splits<span class="op">=</span><span class="dv">5</span>, shuffle<span class="op">=</span><span class="va">True</span>, random_state<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>outer <span class="op">=</span> StratifiedKFold(n_splits<span class="op">=</span><span class="dv">5</span>, shuffle<span class="op">=</span><span class="va">True</span>, random_state<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>param_grid <span class="op">=</span> {<span class="st">"clf__C"</span>: [<span class="fl">0.01</span>, <span class="fl">0.1</span>, <span class="dv">1</span>, <span class="dv">10</span>, <span class="dv">100</span>]}</span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>grid <span class="op">=</span> GridSearchCV(pipe, param_grid, cv<span class="op">=</span>inner, scoring<span class="op">=</span><span class="st">"roc_auc"</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>nested_scores <span class="op">=</span> cross_val_score(grid, X, y, cv<span class="op">=</span>outer, scoring<span class="op">=</span><span class="st">"roc_auc"</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Nested CV AUC: </span><span class="sc">{</span>nested_scores<span class="sc">.</span>mean()<span class="sc">:.3f}</span><span class="ss"> ± </span><span class="sc">{</span>nested_scores<span class="sc">.</span>std()<span class="sc">:.3f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The nested score is what you should report. The best hyperparameters from a plain <code>GridSearchCV</code> on the full data — refit at the end — are what you deploy. The two serve different purposes: honest evaluation and model selection respectively.</p>
+<p>For large grids with modest compute, <code>RandomizedSearchCV</code> or Bayesian optimisation (<code>optuna</code>, <code>scikit-optimize</code>) explore the space more efficiently than exhaustive grid search.</p>
+</section>
+<section id="diagnostics-reading-the-evaluation-output" class="level2">
+<h2 class="anchored" data-anchor-id="diagnostics-reading-the-evaluation-output">Diagnostics — reading the evaluation output</h2>
+<ul>
+<li><strong>CV mean is good but std is huge.</strong> Your folds disagree. Check for a small minority class (stratify), hidden groups (<code>GroupKFold</code>), or temporal structure (<code>TimeSeriesSplit</code>). If the structure is right and variance is still high, more training data or a simpler model class.</li>
+<li><strong>Validation score flat across a wide hyperparameter range.</strong> Either the model is insensitive to that hyperparameter on your problem (fine — pick the simplest configuration), or the metric is insensitive and you should also look at a second one.</li>
+<li><strong>ROC-AUC excellent but F1 at the default threshold mediocre.</strong> The classifier ranks well but the default 0.5 threshold is wrong for your class balance. Pick the threshold on validation data to optimise the metric you actually care about — <span class="math inline">F_1</span>, cost, or a target precision/recall.</li>
+<li><strong>Calibration plot sags below the diagonal in the top bin.</strong> Overconfident on high-probability predictions — typical for random forests. Recalibrate.</li>
+<li><strong>Learning curve shows training score below validation score.</strong> You have a bug. Most common cause: a pipeline fit on the full dataset before splitting, so the validation set has a small artificial advantage from pre-processing leakage. Audit the pipeline.</li>
+<li><strong>Nested CV score meaningfully worse than the un-nested one.</strong> Your hyperparameter search was overfitting the CV folds. Trust the nested number.</li>
+</ul>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<ul>
+<li>Hastie, Tibshirani &amp; Friedman. <em>The Elements of Statistical Learning</em>, 2nd ed.&nbsp;Springer, 2009. Chapter 7 — Model Assessment and Selection — is the reference treatment of CV, bias-variance, and effective degrees of freedom. Free PDF: <a href="https://hastie.su.domains/ElemStatLearn/" class="uri">https://hastie.su.domains/ElemStatLearn/</a>.</li>
+<li>James, Witten, Hastie &amp; Tibshirani. <em>An Introduction to Statistical Learning</em>. Chapter 5 — Resampling Methods. Free: <a href="https://www.statlearning.com/" class="uri">https://www.statlearning.com/</a>.</li>
+<li>Cawley, G. C. &amp; Talbot, N. L. C. “On over-fitting in model selection and subsequent selection bias in performance evaluation.” <em>Journal of Machine Learning Research</em>, 11:2079–2107, 2010. The canonical reference on nested CV.</li>
+<li>Saito, T. &amp; Rehmsmeier, M. “The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets.” <em>PLOS ONE</em>, 10(3):e0118432, 2015.</li>
+<li>Niculescu-Mizil, A. &amp; Caruana, R. “Predicting good probabilities with supervised learning.” <em>ICML 2005</em>. The empirical comparison of Platt scaling and isotonic regression across model classes.</li>
+<li>scikit-learn documentation. Cross-validation: <a href="https://scikit-learn.org/stable/modules/cross_validation.html" class="uri">https://scikit-learn.org/stable/modules/cross_validation.html</a>. Metrics: <a href="https://scikit-learn.org/stable/modules/model_evaluation.html" class="uri">https://scikit-learn.org/stable/modules/model_evaluation.html</a>. Calibration: <a href="https://scikit-learn.org/stable/modules/calibration.html" class="uri">https://scikit-learn.org/stable/modules/calibration.html</a>.</li>
+</ul>
 </section>
 <section id="next" class="level2">
 <h2 class="anchored" data-anchor-id="next">Next</h2>
-<p>→ <a href="../lectures/05-pitfalls.html">Lecture 5 · Pitfalls</a></p>
+<p>→ <a href="../lectures/05-pitfalls.html">Lecture 5 · Pitfalls</a> — the silent killers: data leakage in its five main forms, class imbalance, distribution shift, leaderboard overfitting, spurious correlations, and fairness pitfalls, each with the diagnostic that catches it.</p>
 
 
 <!-- -->
@@ -1247,58 +1358,251 @@ window.Quarto = {
       </a>
   </div>
 </nav><div class="modal fade" id="quarto-embedded-source-code-modal" tabindex="-1" aria-labelledby="quarto-embedded-source-code-modal-label" aria-hidden="true"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="quarto-embedded-source-code-modal-label">Source Code</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="">
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2" data-shortcodes="false"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="an">title:</span><span class="co"> "4 · Honest evaluation"</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="an">subtitle:</span><span class="co"> "Cross-validation, the right metric, calibration, confidence"</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>::: {.callout-warning}</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="fu">### Status</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>Draft outline — full content to follow.</span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>:::</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="fu">## The one rule</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>**Any number you report should be computed on data the model has never seen** — not during fitting, not during hyperparameter selection. Everything else is a variation on how you arrange your data to make that true.</span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="fu">## Cross-validation done right</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**k-fold CV** for most tabular problems (k=5 is the usual default).</span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Stratified k-fold** for classification — preserves class ratios in each fold.</span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**GroupKFold** if your rows have natural groupings (patients, users, transactions by customer) — otherwise you leak.</span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**TimeSeriesSplit** if order matters — never shuffle time series.</span>
-<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
-<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> cross_val_score, StratifiedKFold</span>
-<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>scores <span class="op">=</span> cross_val_score(</span>
-<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>    model, X, y,</span>
-<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>    cv<span class="op">=</span>StratifiedKFold(n_splits<span class="op">=</span><span class="dv">5</span>, shuffle<span class="op">=</span><span class="va">True</span>, random_state<span class="op">=</span><span class="dv">42</span>),</span>
-<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    scoring<span class="op">=</span><span class="st">"roc_auc"</span></span>
-<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"</span><span class="sc">{</span>scores<span class="sc">.</span>mean()<span class="sc">:.3f}</span><span class="ss"> ± </span><span class="sc">{</span>scores<span class="sc">.</span>std()<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
-<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
-<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="fu">## The metric matters</span></span>
-<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a>Picking the wrong metric is how 90% of real ML projects fail.</span>
-<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Problem <span class="pp">|</span> Default metric <span class="pp">|</span> Why <span class="pp">|</span></span>
-<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="pp">|---|---|---|</span></span>
-<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Balanced classification <span class="pp">|</span> Accuracy or ROC-AUC <span class="pp">|</span> Both reasonable <span class="pp">|</span></span>
-<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> **Imbalanced** classification | **Precision-Recall AUC** <span class="pp">|</span> ROC-AUC is deceptive on imbalance <span class="pp">|</span></span>
-<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Regression, uniform error cost <span class="pp">|</span> RMSE <span class="pp">|</span> Symmetric penalties <span class="pp">|</span></span>
-<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Regression, outlier-heavy <span class="pp">|</span> MAE <span class="pp">|</span> Robust to outliers <span class="pp">|</span></span>
-<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Ranking <span class="pp">|</span> NDCG@k <span class="pp">|</span> Position matters <span class="pp">|</span></span>
-<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a><span class="fu">## Calibration</span></span>
-<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a>A model predicting $P(Y=1 \mid X) = 0.9$ should be right 90% of the time *among the examples it predicts 0.9 for*. If not, the probabilities don't mean what they say. This matters more than people realise.</span>
-<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a>Check it with a reliability diagram; fix it with <span class="in">`sklearn.calibration.CalibratedClassifierCV`</span>.</span>
-<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a><span class="fu">## Next</span></span>
-<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a>→ <span class="co">[</span><span class="ot">Lecture 5 · Pitfalls</span><span class="co">](05-pitfalls.qmd)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12" data-shortcodes="false"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="an">title:</span><span class="co"> "4 · Honest evaluation"</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="an">subtitle:</span><span class="co"> "Cross-validation, the right metric, calibration, confidence"</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="an">description:</span><span class="co"> "How to produce a model performance number that generalises: cross-validation strategies for the structure in your data, metrics that match the decision cost, calibration diagnostics, and nested CV for honest hyperparameter selection."</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="fu">## What you'll get from this lecture</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>By the end of this page you'll be able to:</span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Pick the right cross-validation splitter for the structure in your data (IID rows, grouped rows, time-ordered rows).</span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Choose a metric that reflects the decision cost of your problem, and explain why accuracy on imbalanced data is uninformative.</span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Diagnose whether a classifier's predicted probabilities mean what they say, and recalibrate if not.</span>
+<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Run a nested cross-validation so your reported performance isn't optimistically biased by hyperparameter tuning on the same fold.</span>
+<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a><span class="fu">## The one rule</span></span>
+<span id="cb12-17"><a href="#cb12-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-18"><a href="#cb12-18" aria-hidden="true" tabindex="-1"></a>**Any number you report should be computed on data the model has never seen** — not during fitting, not during feature engineering, not during hyperparameter selection, not during threshold tuning. Everything that follows is a rearrangement of your data designed to make that true.</span>
+<span id="cb12-19"><a href="#cb12-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-20"><a href="#cb12-20" aria-hidden="true" tabindex="-1"></a>The failure mode this guards against is subtle: information from the "held-out" set leaks into training through pre-processing, feature engineering, or repeated evaluation. The reported number looks good; the deployment number is worse. Every pipeline decision in this lecture is motivated by preventing some version of that leak.</span>
+<span id="cb12-21"><a href="#cb12-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-22"><a href="#cb12-22" aria-hidden="true" tabindex="-1"></a><span class="fu">## Train / validation / test — what each set is for</span></span>
+<span id="cb12-23"><a href="#cb12-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-24"><a href="#cb12-24" aria-hidden="true" tabindex="-1"></a>Three disjoint partitions, three different jobs:</span>
+<span id="cb12-25"><a href="#cb12-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-26"><a href="#cb12-26" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Training set.** The optimiser sees it. Gradients, splits, and parameter updates are computed on it.</span>
+<span id="cb12-27"><a href="#cb12-27" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Validation set.** You see it. Hyperparameters, feature selection, early-stopping decisions, threshold calibration, model-architecture choices — anything a human (or a grid-search loop) adjusts between fitting runs — is evaluated here.</span>
+<span id="cb12-28"><a href="#cb12-28" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Test set.** Neither the model nor you see it, until the very end, once, for a single reported number.</span>
+<span id="cb12-29"><a href="#cb12-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-30"><a href="#cb12-30" aria-hidden="true" tabindex="-1"></a>The reason the validation and test sets must be separate is that every time you evaluate on a set and *act on the result*, you leak information into whatever you decide next. If you pick the hyperparameters that maximise validation AUC, the chosen configuration is optimistically biased on that same set — validation AUC overstates true generalisation. Cross-validation collapses train and validation into a single reuse of the data; the test set remains sacred.</span>
+<span id="cb12-31"><a href="#cb12-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-32"><a href="#cb12-32" aria-hidden="true" tabindex="-1"></a><span class="fu">## Cross-validation — picking the splitter</span></span>
+<span id="cb12-33"><a href="#cb12-33" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-34"><a href="#cb12-34" aria-hidden="true" tabindex="-1"></a>**K-fold.** Partition the data into $k$ equal folds; for each fold, train on the other $k-1$, evaluate on the held-out fold, average. $k = 5$ or $k = 10$ is the usual default. The expected training-set size is $n(1 - 1/k)$, so the bias of each fold estimate is small. Variance comes from the fold-to-fold disagreement, which is what the $\pm \text{std}$ summary reports.</span>
+<span id="cb12-35"><a href="#cb12-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-36"><a href="#cb12-36" aria-hidden="true" tabindex="-1"></a>**Stratified k-fold.** For classification, preserve the class proportions in each fold. Without stratification, random folds on a 95/5 split can easily produce a fold with no minority-class examples, which breaks metric computation and produces misleadingly variable estimates. Scikit-learn's <span class="in">`cross_val_score`</span> uses stratified k-fold automatically for classifiers.</span>
+<span id="cb12-37"><a href="#cb12-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-38"><a href="#cb12-38" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-39"><a href="#cb12-39" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb12-40"><a href="#cb12-40" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> StratifiedKFold, cross_val_score</span>
+<span id="cb12-41"><a href="#cb12-41" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.ensemble <span class="im">import</span> RandomForestClassifier</span>
+<span id="cb12-42"><a href="#cb12-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-43"><a href="#cb12-43" aria-hidden="true" tabindex="-1"></a>rf <span class="op">=</span> RandomForestClassifier(n_estimators<span class="op">=</span><span class="dv">300</span>, random_state<span class="op">=</span><span class="dv">0</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb12-44"><a href="#cb12-44" aria-hidden="true" tabindex="-1"></a>cv <span class="op">=</span> StratifiedKFold(n_splits<span class="op">=</span><span class="dv">5</span>, shuffle<span class="op">=</span><span class="va">True</span>, random_state<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb12-45"><a href="#cb12-45" aria-hidden="true" tabindex="-1"></a>scores <span class="op">=</span> cross_val_score(rf, X, y, cv<span class="op">=</span>cv, scoring<span class="op">=</span><span class="st">"roc_auc"</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb12-46"><a href="#cb12-46" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"AUC: </span><span class="sc">{</span>scores<span class="sc">.</span>mean()<span class="sc">:.3f}</span><span class="ss"> ± </span><span class="sc">{</span>scores<span class="sc">.</span>std()<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb12-47"><a href="#cb12-47" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-48"><a href="#cb12-48" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-49"><a href="#cb12-49" aria-hidden="true" tabindex="-1"></a>**Group k-fold.** When rows share a hidden identifier — multiple visits per patient, multiple sessions per user, multiple timestamps per trip — random folds put the same group in both train and validation. The model learns to recognise the group (patient id, user id) rather than the underlying signal; CV score is wildly optimistic. <span class="in">`GroupKFold`</span> guarantees that all rows from a given group are in a single fold.</span>
+<span id="cb12-50"><a href="#cb12-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-51"><a href="#cb12-51" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-52"><a href="#cb12-52" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> GroupKFold, cross_val_score</span>
+<span id="cb12-53"><a href="#cb12-53" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-54"><a href="#cb12-54" aria-hidden="true" tabindex="-1"></a>gkf <span class="op">=</span> GroupKFold(n_splits<span class="op">=</span><span class="dv">5</span>)</span>
+<span id="cb12-55"><a href="#cb12-55" aria-hidden="true" tabindex="-1"></a>scores <span class="op">=</span> cross_val_score(rf, X, y, groups<span class="op">=</span>patient_id, cv<span class="op">=</span>gkf, scoring<span class="op">=</span><span class="st">"roc_auc"</span>)</span>
+<span id="cb12-56"><a href="#cb12-56" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-57"><a href="#cb12-57" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-58"><a href="#cb12-58" aria-hidden="true" tabindex="-1"></a>If you don't know the grouping structure, ask: *Are there any columns in my data that identify a reusable unit — a person, a device, a store, a session?* If yes, that column is probably the group.</span>
+<span id="cb12-59"><a href="#cb12-59" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-60"><a href="#cb12-60" aria-hidden="true" tabindex="-1"></a>**Time-series split.** If order matters — the model will be deployed to predict the future from the past — random folds are a lie. Future information leaks into training. <span class="in">`TimeSeriesSplit`</span> produces nested expanding or sliding windows: fold 1 trains on $<span class="co">[</span><span class="ot">0, t_1</span><span class="co">]</span>$ and validates on $<span class="co">[</span><span class="ot">t_1, t_2</span><span class="co">]</span>$; fold 2 trains on $<span class="co">[</span><span class="ot">0, t_2</span><span class="co">]</span>$ and validates on $<span class="co">[</span><span class="ot">t_2, t_3</span><span class="co">]</span>$; and so on. The fold estimates are no longer identically distributed (later folds have more training data), but the splitter respects the arrow of time, which is the thing that matters.</span>
+<span id="cb12-61"><a href="#cb12-61" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-62"><a href="#cb12-62" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-63"><a href="#cb12-63" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> TimeSeriesSplit</span>
+<span id="cb12-64"><a href="#cb12-64" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-65"><a href="#cb12-65" aria-hidden="true" tabindex="-1"></a>tss <span class="op">=</span> TimeSeriesSplit(n_splits<span class="op">=</span><span class="dv">5</span>, test_size<span class="op">=</span><span class="va">None</span>, gap<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb12-66"><a href="#cb12-66" aria-hidden="true" tabindex="-1"></a><span class="co"># If features depend on recent windows (e.g. 7-day moving averages), set gap &gt;= window length</span></span>
+<span id="cb12-67"><a href="#cb12-67" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-68"><a href="#cb12-68" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-69"><a href="#cb12-69" aria-hidden="true" tabindex="-1"></a>**Leave-one-out.** $k = n$. Low bias (each fold trains on $n-1$ rows, almost identical to training on all $n$), high variance of the mean estimate (the fold predictions are strongly correlated), and expensive. Usable on very small datasets where even k-fold throws away too much training data; almost never the right choice on anything above a few hundred rows.</span>
+<span id="cb12-70"><a href="#cb12-70" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-71"><a href="#cb12-71" aria-hidden="true" tabindex="-1"></a><span class="fu">## Doing cross-validation inside a pipeline — the leakage trap</span></span>
+<span id="cb12-72"><a href="#cb12-72" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-73"><a href="#cb12-73" aria-hidden="true" tabindex="-1"></a>The most common pre-processing leak is scaling. Fitting <span class="in">`StandardScaler`</span> on the full dataset before splitting lets the scaler see both train and validation statistics. The fix is to wrap pre-processing in a <span class="in">`Pipeline`</span> so it is re-fit inside each fold:</span>
+<span id="cb12-74"><a href="#cb12-74" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-75"><a href="#cb12-75" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-76"><a href="#cb12-76" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.pipeline <span class="im">import</span> Pipeline</span>
+<span id="cb12-77"><a href="#cb12-77" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.preprocessing <span class="im">import</span> StandardScaler</span>
+<span id="cb12-78"><a href="#cb12-78" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.linear_model <span class="im">import</span> LogisticRegression</span>
+<span id="cb12-79"><a href="#cb12-79" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-80"><a href="#cb12-80" aria-hidden="true" tabindex="-1"></a>pipe <span class="op">=</span> Pipeline([</span>
+<span id="cb12-81"><a href="#cb12-81" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"scaler"</span>, StandardScaler()),      <span class="co"># fit on train fold only</span></span>
+<span id="cb12-82"><a href="#cb12-82" aria-hidden="true" tabindex="-1"></a>    (<span class="st">"clf"</span>, LogisticRegression(max_iter<span class="op">=</span><span class="dv">1000</span>)),</span>
+<span id="cb12-83"><a href="#cb12-83" aria-hidden="true" tabindex="-1"></a>])</span>
+<span id="cb12-84"><a href="#cb12-84" aria-hidden="true" tabindex="-1"></a>scores <span class="op">=</span> cross_val_score(pipe, X, y, cv<span class="op">=</span><span class="dv">5</span>, scoring<span class="op">=</span><span class="st">"roc_auc"</span>)</span>
+<span id="cb12-85"><a href="#cb12-85" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-86"><a href="#cb12-86" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-87"><a href="#cb12-87" aria-hidden="true" tabindex="-1"></a>The same rule applies to imputation, encoding, feature selection, PCA, and oversampling (<span class="in">`SMOTE`</span> inside a fold, not before). Anything that touches the target or the data distribution must be re-fit per fold.</span>
+<span id="cb12-88"><a href="#cb12-88" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-89"><a href="#cb12-89" aria-hidden="true" tabindex="-1"></a><span class="fu">## Classification metrics</span></span>
+<span id="cb12-90"><a href="#cb12-90" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-91"><a href="#cb12-91" aria-hidden="true" tabindex="-1"></a>Picking the wrong metric is how most real ML projects fail — not because the model is bad, but because the number being optimised doesn't match the decision cost.</span>
+<span id="cb12-92"><a href="#cb12-92" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-93"><a href="#cb12-93" aria-hidden="true" tabindex="-1"></a>**Confusion matrix.** All classification metrics derive from four counts on a binary problem: true positives (TP), false positives (FP), true negatives (TN), false negatives (FN). Every reasonable classification report starts here.</span>
+<span id="cb12-94"><a href="#cb12-94" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-95"><a href="#cb12-95" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-96"><a href="#cb12-96" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.metrics <span class="im">import</span> confusion_matrix, classification_report</span>
+<span id="cb12-97"><a href="#cb12-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-98"><a href="#cb12-98" aria-hidden="true" tabindex="-1"></a>y_pred <span class="op">=</span> pipe.predict(X_val)</span>
+<span id="cb12-99"><a href="#cb12-99" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(confusion_matrix(y_val, y_pred))</span>
+<span id="cb12-100"><a href="#cb12-100" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(classification_report(y_val, y_pred, digits<span class="op">=</span><span class="dv">3</span>))</span>
+<span id="cb12-101"><a href="#cb12-101" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-102"><a href="#cb12-102" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-103"><a href="#cb12-103" aria-hidden="true" tabindex="-1"></a>**Accuracy.** $(TP + TN) / n$. Fine when classes are balanced and false positives cost the same as false negatives. Nearly useless when they aren't — a classifier that predicts the majority class achieves 99% accuracy on a 99:1 split while being useless.</span>
+<span id="cb12-104"><a href="#cb12-104" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-105"><a href="#cb12-105" aria-hidden="true" tabindex="-1"></a>**Precision and recall.**</span>
+<span id="cb12-106"><a href="#cb12-106" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-107"><a href="#cb12-107" aria-hidden="true" tabindex="-1"></a>$$</span>
+<span id="cb12-108"><a href="#cb12-108" aria-hidden="true" tabindex="-1"></a>\text{precision} = \frac{TP}{TP + FP}, \qquad \text{recall} = \frac{TP}{TP + FN}.</span>
+<span id="cb12-109"><a href="#cb12-109" aria-hidden="true" tabindex="-1"></a>$$</span>
+<span id="cb12-110"><a href="#cb12-110" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-111"><a href="#cb12-111" aria-hidden="true" tabindex="-1"></a>Precision answers "of the predicted positives, how many are real?"; recall answers "of the real positives, how many did we catch?" These are the relevant quantities whenever you can set a decision threshold and the two error types have different costs: spam filtering wants high precision (don't junk legitimate mail), cancer screening wants high recall (don't miss a case).</span>
+<span id="cb12-112"><a href="#cb12-112" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-113"><a href="#cb12-113" aria-hidden="true" tabindex="-1"></a>**F1 and $F_\beta$.** The $F_\beta$ score is the weighted harmonic mean of precision and recall:</span>
+<span id="cb12-114"><a href="#cb12-114" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-115"><a href="#cb12-115" aria-hidden="true" tabindex="-1"></a>$$</span>
+<span id="cb12-116"><a href="#cb12-116" aria-hidden="true" tabindex="-1"></a>F_\beta = (1 + \beta^2) \cdot \frac{\text{precision} \cdot \text{recall}}{\beta^2 \cdot \text{precision} + \text{recall}}.</span>
+<span id="cb12-117"><a href="#cb12-117" aria-hidden="true" tabindex="-1"></a>$$</span>
+<span id="cb12-118"><a href="#cb12-118" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-119"><a href="#cb12-119" aria-hidden="true" tabindex="-1"></a>$F_1$ ($\beta = 1$) weights them equally; $F_2$ emphasises recall; $F_{0.5}$ emphasises precision. Report $F_1$ when you need a single summary and precision and recall are equally costly; pick $\beta$ to match the actual cost ratio otherwise.</span>
+<span id="cb12-120"><a href="#cb12-120" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-121"><a href="#cb12-121" aria-hidden="true" tabindex="-1"></a>**ROC-AUC.** The receiver-operating-characteristic curve plots true-positive rate against false-positive rate as the decision threshold sweeps from $-\infty$ to $+\infty$. The area under this curve has a direct probabilistic interpretation: if you draw one positive and one negative example independently, AUC-ROC is the probability that the classifier ranks the positive higher than the negative. So AUC-ROC = 0.5 is random; 1.0 is perfect; 0.8 means a positive beats a negative 80% of the time.</span>
+<span id="cb12-122"><a href="#cb12-122" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-123"><a href="#cb12-123" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-124"><a href="#cb12-124" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.metrics <span class="im">import</span> RocCurveDisplay, roc_auc_score</span>
+<span id="cb12-125"><a href="#cb12-125" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-126"><a href="#cb12-126" aria-hidden="true" tabindex="-1"></a>y_score <span class="op">=</span> pipe.predict_proba(X_val)[:, <span class="dv">1</span>]</span>
+<span id="cb12-127"><a href="#cb12-127" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"ROC-AUC: </span><span class="sc">{</span>roc_auc_score(y_val, y_score)<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb12-128"><a href="#cb12-128" aria-hidden="true" tabindex="-1"></a>RocCurveDisplay.from_predictions(y_val, y_score)</span>
+<span id="cb12-129"><a href="#cb12-129" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-130"><a href="#cb12-130" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-131"><a href="#cb12-131" aria-hidden="true" tabindex="-1"></a>**AUC-PR** (precision-recall curve). For imbalanced problems, ROC-AUC is misleading because the false-positive rate ($FP / (FP + TN)$) stays small even for a terrible classifier — the denominator is dominated by the easy negatives. The precision-recall curve has precision on the y-axis, which *is* sensitive to false-positive volume relative to true positives. If your positive-class prevalence is below roughly 10%, report AUC-PR alongside or instead of AUC-ROC.</span>
+<span id="cb12-132"><a href="#cb12-132" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-133"><a href="#cb12-133" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-134"><a href="#cb12-134" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.metrics <span class="im">import</span> PrecisionRecallDisplay, average_precision_score</span>
+<span id="cb12-135"><a href="#cb12-135" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-136"><a href="#cb12-136" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"AUC-PR: </span><span class="sc">{</span>average_precision_score(y_val, y_score)<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb12-137"><a href="#cb12-137" aria-hidden="true" tabindex="-1"></a>PrecisionRecallDisplay.from_predictions(y_val, y_score)</span>
+<span id="cb12-138"><a href="#cb12-138" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-139"><a href="#cb12-139" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-140"><a href="#cb12-140" aria-hidden="true" tabindex="-1"></a>See Saito &amp; Rehmsmeier, "The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets" (*PLOS ONE*, 2015) for the empirical argument.</span>
+<span id="cb12-141"><a href="#cb12-141" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-142"><a href="#cb12-142" aria-hidden="true" tabindex="-1"></a><span class="fu">## Regression metrics</span></span>
+<span id="cb12-143"><a href="#cb12-143" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-144"><a href="#cb12-144" aria-hidden="true" tabindex="-1"></a>**MSE and RMSE.** $\text{MSE} = \tfrac{1}{n} \sum (y_i - \hat y_i)^2$; $\text{RMSE} = \sqrt{\text{MSE}}$. The RMSE is in the units of $y$ and penalises large errors more than small ones — reasonable when outliers are errors you care about catching. Sensitive to outliers; a single egregious prediction can dominate.</span>
+<span id="cb12-145"><a href="#cb12-145" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-146"><a href="#cb12-146" aria-hidden="true" tabindex="-1"></a>**MAE.** $\tfrac{1}{n} \sum |y_i - \hat y_i|$. Robust to outliers, interpretable in the units of $y$, but harder to optimise (non-smooth at zero).</span>
+<span id="cb12-147"><a href="#cb12-147" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-148"><a href="#cb12-148" aria-hidden="true" tabindex="-1"></a>**MAPE.** $\tfrac{1}{n} \sum |y_i - \hat y_i| / |y_i|$. Dangerous. Divides by the target; explodes when $y_i$ is near zero; asymmetric (over-predictions and under-predictions have different sensitivities). Prefer symmetric MAPE (sMAPE) or a log-transform of $y$ plus RMSE on the log scale.</span>
+<span id="cb12-149"><a href="#cb12-149" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-150"><a href="#cb12-150" aria-hidden="true" tabindex="-1"></a>**$R^2$.** $1 - \text{SS}_{\text{res}} / \text{SS}_{\text{tot}}$. The fraction of target variance explained. On a held-out set $R^2$ can be negative — if your model is worse than predicting the mean, which is a useful signal in itself. Adjusted $R^2$ ($1 - (1 - R^2)(n - 1)/(n - p - 1)$) penalises added features; mostly useful in classical linear regression where you're deciding whether a feature earns its degree of freedom.</span>
+<span id="cb12-151"><a href="#cb12-151" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-152"><a href="#cb12-152" aria-hidden="true" tabindex="-1"></a>Pick RMSE as your default for regression unless outliers are already understood and you have a reason to down-weight them; pick MAE when the median is the right summary. Never report MAPE on a dataset that includes small-magnitude targets.</span>
+<span id="cb12-153"><a href="#cb12-153" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-154"><a href="#cb12-154" aria-hidden="true" tabindex="-1"></a><span class="fu">## Calibration</span></span>
+<span id="cb12-155"><a href="#cb12-155" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-156"><a href="#cb12-156" aria-hidden="true" tabindex="-1"></a>A classifier producing $\hat p(x) = 0.9$ should be right about 90% of the time **among the examples for which it predicts 0.9**. If that fails, the predicted probabilities don't mean what they say — they are rank-order scores dressed up as probabilities. This matters whenever a downstream decision uses the probability as an input: thresholding at a target false-positive rate, cost-weighted routing, expected-value calculations.</span>
+<span id="cb12-157"><a href="#cb12-157" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-158"><a href="#cb12-158" aria-hidden="true" tabindex="-1"></a>**Reliability diagram.** Bin the predicted probabilities (say into deciles); plot the mean predicted probability in each bin against the empirical positive rate. A well-calibrated classifier lies on the diagonal.</span>
+<span id="cb12-159"><a href="#cb12-159" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-160"><a href="#cb12-160" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-161"><a href="#cb12-161" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.calibration <span class="im">import</span> CalibrationDisplay</span>
+<span id="cb12-162"><a href="#cb12-162" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-163"><a href="#cb12-163" aria-hidden="true" tabindex="-1"></a>CalibrationDisplay.from_predictions(y_val, y_score, n_bins<span class="op">=</span><span class="dv">10</span>)</span>
+<span id="cb12-164"><a href="#cb12-164" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-165"><a href="#cb12-165" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-166"><a href="#cb12-166" aria-hidden="true" tabindex="-1"></a>**Brier score.** $\tfrac{1}{n} \sum (\hat p_i - y_i)^2$ with $y_i \in <span class="sc">\{</span>0, 1<span class="sc">\}</span>$. A proper scoring rule — it rewards both discrimination and calibration simultaneously. Decomposes into reliability (calibration gap) + resolution (discrimination) + uncertainty (irreducible). Report alongside AUC when calibration matters.</span>
+<span id="cb12-167"><a href="#cb12-167" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-168"><a href="#cb12-168" aria-hidden="true" tabindex="-1"></a>**When to recalibrate.** Tree ensembles (especially random forests) and max-margin classifiers (SVM) produce systematically miscalibrated probabilities — the random forest tends toward overconfidence near 0 and 1, SVM outputs aren't probabilities at all. Logistic regression, gradient boosting with log-loss, and neural networks with log-softmax tend to be closer to calibrated out of the box but still benefit from a post-hoc calibrator.</span>
+<span id="cb12-169"><a href="#cb12-169" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-170"><a href="#cb12-170" aria-hidden="true" tabindex="-1"></a>Two standard recalibrators, both fit on a held-out set:</span>
+<span id="cb12-171"><a href="#cb12-171" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-172"><a href="#cb12-172" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Platt scaling**: fit a logistic regression on $(\hat p_i, y_i)$. Two parameters. Appropriate when the miscalibration is close to a sigmoid distortion — typical for SVM.</span>
+<span id="cb12-173"><a href="#cb12-173" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Isotonic regression**: fit a non-parametric monotone function. More flexible, needs more data (a few hundred examples minimum) to avoid overfitting the calibration curve.</span>
+<span id="cb12-174"><a href="#cb12-174" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-175"><a href="#cb12-175" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-176"><a href="#cb12-176" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.calibration <span class="im">import</span> CalibratedClassifierCV</span>
+<span id="cb12-177"><a href="#cb12-177" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-178"><a href="#cb12-178" aria-hidden="true" tabindex="-1"></a><span class="co"># cv=5 means re-fit the base model on 4 folds, calibrator on the 5th, and average.</span></span>
+<span id="cb12-179"><a href="#cb12-179" aria-hidden="true" tabindex="-1"></a>cal <span class="op">=</span> CalibratedClassifierCV(pipe, method<span class="op">=</span><span class="st">"isotonic"</span>, cv<span class="op">=</span><span class="dv">5</span>)</span>
+<span id="cb12-180"><a href="#cb12-180" aria-hidden="true" tabindex="-1"></a>cal.fit(X_train, y_train)</span>
+<span id="cb12-181"><a href="#cb12-181" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-182"><a href="#cb12-182" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-183"><a href="#cb12-183" aria-hidden="true" tabindex="-1"></a><span class="fu">## Learning curves — diagnosing bias vs variance</span></span>
+<span id="cb12-184"><a href="#cb12-184" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-185"><a href="#cb12-185" aria-hidden="true" tabindex="-1"></a>A learning curve plots training score and validation score as a function of training-set size. The shape tells you whether the model is bias-limited or variance-limited:</span>
+<span id="cb12-186"><a href="#cb12-186" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-187"><a href="#cb12-187" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**High bias** (underfitting): train and validation curves meet at a low score. Both are bad, together. Adding data doesn't help. The fix is a more flexible model or better features.</span>
+<span id="cb12-188"><a href="#cb12-188" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**High variance** (overfitting): large gap between high training score and low validation score. Validation improves as training size grows. More data helps; so does regularisation, more training examples per hyperparameter degree of freedom, and simpler model classes.</span>
+<span id="cb12-189"><a href="#cb12-189" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-190"><a href="#cb12-190" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-191"><a href="#cb12-191" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> learning_curve</span>
+<span id="cb12-192"><a href="#cb12-192" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-193"><a href="#cb12-193" aria-hidden="true" tabindex="-1"></a>sizes, train_scores, val_scores <span class="op">=</span> learning_curve(</span>
+<span id="cb12-194"><a href="#cb12-194" aria-hidden="true" tabindex="-1"></a>    pipe, X, y,</span>
+<span id="cb12-195"><a href="#cb12-195" aria-hidden="true" tabindex="-1"></a>    train_sizes<span class="op">=</span>np.linspace(<span class="fl">0.1</span>, <span class="fl">1.0</span>, <span class="dv">10</span>),</span>
+<span id="cb12-196"><a href="#cb12-196" aria-hidden="true" tabindex="-1"></a>    cv<span class="op">=</span><span class="dv">5</span>, scoring<span class="op">=</span><span class="st">"roc_auc"</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>, random_state<span class="op">=</span><span class="dv">0</span>,</span>
+<span id="cb12-197"><a href="#cb12-197" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb12-198"><a href="#cb12-198" aria-hidden="true" tabindex="-1"></a><span class="co"># Plot train_scores.mean(axis=1) and val_scores.mean(axis=1) vs sizes</span></span>
+<span id="cb12-199"><a href="#cb12-199" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-200"><a href="#cb12-200" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-201"><a href="#cb12-201" aria-hidden="true" tabindex="-1"></a>This diagnostic is cheap, almost always skipped, and the single most informative plot you can make before deciding where to invest effort next.</span>
+<span id="cb12-202"><a href="#cb12-202" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-203"><a href="#cb12-203" aria-hidden="true" tabindex="-1"></a><span class="fu">## Nested cross-validation</span></span>
+<span id="cb12-204"><a href="#cb12-204" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-205"><a href="#cb12-205" aria-hidden="true" tabindex="-1"></a>Here is the classic trap. You run a grid search across 100 hyperparameter configurations with 5-fold CV and report the best CV score. That score is biased upward — you picked the configuration that happened to look best on this particular set of folds, and "best of 100" on noisy estimates always looks better than the true expected performance. Cawley &amp; Talbot ("On over-fitting in model selection and subsequent selection bias in performance evaluation", *JMLR* 2010) documents the bias in detail.</span>
+<span id="cb12-206"><a href="#cb12-206" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-207"><a href="#cb12-207" aria-hidden="true" tabindex="-1"></a>The fix is nested CV. An outer k-fold loop produces the honest held-out estimates; inside each outer fold, an inner CV does the hyperparameter search on the training portion only. The outer fold's test portion is never touched during selection.</span>
+<span id="cb12-208"><a href="#cb12-208" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-209"><a href="#cb12-209" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb12-210"><a href="#cb12-210" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> GridSearchCV, cross_val_score, StratifiedKFold</span>
+<span id="cb12-211"><a href="#cb12-211" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-212"><a href="#cb12-212" aria-hidden="true" tabindex="-1"></a>inner <span class="op">=</span> StratifiedKFold(n_splits<span class="op">=</span><span class="dv">5</span>, shuffle<span class="op">=</span><span class="va">True</span>, random_state<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb12-213"><a href="#cb12-213" aria-hidden="true" tabindex="-1"></a>outer <span class="op">=</span> StratifiedKFold(n_splits<span class="op">=</span><span class="dv">5</span>, shuffle<span class="op">=</span><span class="va">True</span>, random_state<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb12-214"><a href="#cb12-214" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-215"><a href="#cb12-215" aria-hidden="true" tabindex="-1"></a>param_grid <span class="op">=</span> {<span class="st">"clf__C"</span>: [<span class="fl">0.01</span>, <span class="fl">0.1</span>, <span class="dv">1</span>, <span class="dv">10</span>, <span class="dv">100</span>]}</span>
+<span id="cb12-216"><a href="#cb12-216" aria-hidden="true" tabindex="-1"></a>grid <span class="op">=</span> GridSearchCV(pipe, param_grid, cv<span class="op">=</span>inner, scoring<span class="op">=</span><span class="st">"roc_auc"</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb12-217"><a href="#cb12-217" aria-hidden="true" tabindex="-1"></a>nested_scores <span class="op">=</span> cross_val_score(grid, X, y, cv<span class="op">=</span>outer, scoring<span class="op">=</span><span class="st">"roc_auc"</span>, n_jobs<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb12-218"><a href="#cb12-218" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Nested CV AUC: </span><span class="sc">{</span>nested_scores<span class="sc">.</span>mean()<span class="sc">:.3f}</span><span class="ss"> ± </span><span class="sc">{</span>nested_scores<span class="sc">.</span>std()<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb12-219"><a href="#cb12-219" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb12-220"><a href="#cb12-220" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-221"><a href="#cb12-221" aria-hidden="true" tabindex="-1"></a>The nested score is what you should report. The best hyperparameters from a plain <span class="in">`GridSearchCV`</span> on the full data — refit at the end — are what you deploy. The two serve different purposes: honest evaluation and model selection respectively.</span>
+<span id="cb12-222"><a href="#cb12-222" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-223"><a href="#cb12-223" aria-hidden="true" tabindex="-1"></a>For large grids with modest compute, <span class="in">`RandomizedSearchCV`</span> or Bayesian optimisation (<span class="in">`optuna`</span>, <span class="in">`scikit-optimize`</span>) explore the space more efficiently than exhaustive grid search.</span>
+<span id="cb12-224"><a href="#cb12-224" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-225"><a href="#cb12-225" aria-hidden="true" tabindex="-1"></a><span class="fu">## Diagnostics — reading the evaluation output</span></span>
+<span id="cb12-226"><a href="#cb12-226" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-227"><a href="#cb12-227" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**CV mean is good but std is huge.** Your folds disagree. Check for a small minority class (stratify), hidden groups (<span class="in">`GroupKFold`</span>), or temporal structure (<span class="in">`TimeSeriesSplit`</span>). If the structure is right and variance is still high, more training data or a simpler model class.</span>
+<span id="cb12-228"><a href="#cb12-228" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Validation score flat across a wide hyperparameter range.** Either the model is insensitive to that hyperparameter on your problem (fine — pick the simplest configuration), or the metric is insensitive and you should also look at a second one.</span>
+<span id="cb12-229"><a href="#cb12-229" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**ROC-AUC excellent but F1 at the default threshold mediocre.** The classifier ranks well but the default 0.5 threshold is wrong for your class balance. Pick the threshold on validation data to optimise the metric you actually care about — $F_1$, cost, or a target precision/recall.</span>
+<span id="cb12-230"><a href="#cb12-230" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Calibration plot sags below the diagonal in the top bin.** Overconfident on high-probability predictions — typical for random forests. Recalibrate.</span>
+<span id="cb12-231"><a href="#cb12-231" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Learning curve shows training score below validation score.** You have a bug. Most common cause: a pipeline fit on the full dataset before splitting, so the validation set has a small artificial advantage from pre-processing leakage. Audit the pipeline.</span>
+<span id="cb12-232"><a href="#cb12-232" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>**Nested CV score meaningfully worse than the un-nested one.** Your hyperparameter search was overfitting the CV folds. Trust the nested number.</span>
+<span id="cb12-233"><a href="#cb12-233" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-234"><a href="#cb12-234" aria-hidden="true" tabindex="-1"></a><span class="fu">## References</span></span>
+<span id="cb12-235"><a href="#cb12-235" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-236"><a href="#cb12-236" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Hastie, Tibshirani &amp; Friedman. *The Elements of Statistical Learning*, 2nd ed. Springer, 2009. Chapter 7 — Model Assessment and Selection — is the reference treatment of CV, bias-variance, and effective degrees of freedom. Free PDF: <span class="ot">&lt;https://hastie.su.domains/ElemStatLearn/&gt;</span>.</span>
+<span id="cb12-237"><a href="#cb12-237" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>James, Witten, Hastie &amp; Tibshirani. *An Introduction to Statistical Learning*. Chapter 5 — Resampling Methods. Free: <span class="ot">&lt;https://www.statlearning.com/&gt;</span>.</span>
+<span id="cb12-238"><a href="#cb12-238" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Cawley, G. C. &amp; Talbot, N. L. C. "On over-fitting in model selection and subsequent selection bias in performance evaluation." *Journal of Machine Learning Research*, 11:2079–2107, 2010. The canonical reference on nested CV.</span>
+<span id="cb12-239"><a href="#cb12-239" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Saito, T. &amp; Rehmsmeier, M. "The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets." *PLOS ONE*, 10(3):e0118432, 2015.</span>
+<span id="cb12-240"><a href="#cb12-240" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Niculescu-Mizil, A. &amp; Caruana, R. "Predicting good probabilities with supervised learning." *ICML 2005*. The empirical comparison of Platt scaling and isotonic regression across model classes.</span>
+<span id="cb12-241"><a href="#cb12-241" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>scikit-learn documentation. Cross-validation: <span class="ot">&lt;https://scikit-learn.org/stable/modules/cross_validation.html&gt;</span>. Metrics: <span class="ot">&lt;https://scikit-learn.org/stable/modules/model_evaluation.html&gt;</span>. Calibration: <span class="ot">&lt;https://scikit-learn.org/stable/modules/calibration.html&gt;</span>.</span>
+<span id="cb12-242"><a href="#cb12-242" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-243"><a href="#cb12-243" aria-hidden="true" tabindex="-1"></a><span class="fu">## Next</span></span>
+<span id="cb12-244"><a href="#cb12-244" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-245"><a href="#cb12-245" aria-hidden="true" tabindex="-1"></a>→ <span class="co">[</span><span class="ot">Lecture 5 · Pitfalls</span><span class="co">](05-pitfalls.qmd)</span> — the silent killers: data leakage in its five main forms, class imbalance, distribution shift, leaderboard overfitting, spurious correlations, and fairness pitfalls, each with the diagnostic that catches it.</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
 </div></div></div></div></div>
 </div> <!-- /content -->
 <footer class="footer">
